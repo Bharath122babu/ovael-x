@@ -1,9 +1,9 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useMemo, useRef } from 'react';
 
-export type AuthFeatureKey = "sources" | "gaps" | "memory";
+export type AuthFeatureKey = 'sources' | 'gaps' | 'memory';
 
 export interface AuthVisualAccentProps {
-  mode?: "signin" | "register";
+  mode?: 'signin' | 'register';
   online?: boolean;
   loading?: boolean;
   hasError?: boolean;
@@ -12,164 +12,238 @@ export interface AuthVisualAccentProps {
   activeFeature?: AuthFeatureKey | null;
 }
 
-interface DiagramNode {
-  id: string;
-  label: string;
-  x: number;
-  y: number;
-  accent?: "blue" | "amber" | "navy";
-  parallaxFactor: number;
+interface MatrixDot {
+  key: string;
+  row: number;
+  col: number;
+  cx: number;
+  cy: number;
+  tier: 'primary' | 'secondary' | 'ambient' | 'beacon';
+  baseRadius: number;
+  baseColor: string;
 }
 
-const DIAGRAM_NODES: DiagramNode[] = [
-  { id: "N01", label: "INPUT.PARSE", x: 96, y: 112, accent: "navy", parallaxFactor: 0.6 },
-  { id: "N02", label: "GRAPH.INDEX", x: 220, y: 84, accent: "blue", parallaxFactor: 1.0 },
-  { id: "N03", label: "CORE.SYNTH", x: 220, y: 196, accent: "amber", parallaxFactor: 1.25 },
-  { id: "N04", label: "MEMORY.NODE", x: 118, y: 276, accent: "navy", parallaxFactor: 0.8 },
-  { id: "N05", label: "ADAPT.ROUTE", x: 344, y: 152, accent: "blue", parallaxFactor: 1.1 },
-  { id: "N06", label: "VERIFY.OUT", x: 332, y: 284, accent: "navy", parallaxFactor: 0.75 },
-];
-
-const DIAGRAM_EDGES: Array<[number, number]> = [
-  [0, 1],
-  [0, 2],
-  [1, 2],
-  [1, 4],
-  [2, 3],
-  [2, 4],
-  [2, 5],
-  [3, 5],
-  [4, 5],
-];
+const GRID_COLS = 19;
+const GRID_ROWS = 13;
+const CELL_PITCH = 18;
+const START_X = 38;
+const START_Y = 28;
+const CENTER_COL = 9;
+const CENTER_ROW = 6;
 
 export const AuthVisualAccent: React.FC<AuthVisualAccentProps> = ({
   mode: propMode,
   online = true,
   loading = false,
   hasError = false,
-  className = "",
+  className = '',
   isLogin,
   activeFeature: _activeFeature,
 }) => {
-  const mode = propMode ?? (isLogin === false ? "register" : "signin");
+  const mode = propMode ?? (isLogin === false ? 'register' : 'signin');
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const pointerFollowerRef = useRef<HTMLDivElement | null>(null);
-  const nodeGroupRefs = useRef<Array<SVGGElement | null>>([]);
+  const dotRefs = useRef<Array<SVGCircleElement | null>>([]);
+  const dialRef = useRef<SVGGElement | null>(null);
   const rafRef = useRef<number | null>(null);
 
+  // Build deterministic Nothing-style geometric dot-matrix pattern
+  const dots = useMemo<MatrixDot[]>(() => {
+    const items: MatrixDot[] = [];
+
+    for (let r = 0; r < GRID_ROWS; r++) {
+      for (let c = 0; c < GRID_COLS; c++) {
+        const dx = c - CENTER_COL;
+        const dy = r - CENTER_ROW;
+        const dist = Math.hypot(dx, dy);
+        const absDx = Math.abs(dx);
+        const absDy = Math.abs(dy);
+
+        let tier: MatrixDot['tier'] = 'ambient';
+
+        // Single iconic Nothing crimson status beacon at top-right orbital index
+        if (r === 2 && c === 13) {
+          tier = 'beacon';
+        } else if (mode === 'signin') {
+          // Concentric segmented glyph ring + precision core lock
+          const onOuterGlyphRing =
+            dist >= 4.2 &&
+            dist <= 5.25 &&
+            !(absDx === 3 && absDy === 3) &&
+            !(r === CENTER_ROW && absDx > 4);
+          const onInnerCore = dist <= 1.45;
+          const onMidRing =
+            (dist >= 2.65 && dist <= 3.25 && (absDx === 0 || absDy === 0 || absDx === absDy)) ||
+            (r === CENTER_ROW && absDx === 7) ||
+            (c === CENTER_COL && absDy === 5);
+
+          if (onOuterGlyphRing || onInnerCore) {
+            tier = 'primary';
+          } else if (onMidRing) {
+            tier = 'secondary';
+          }
+        } else {
+          // Register mode: Expanded radial synthesis matrix
+          const onOuterDiamond = absDx + absDy === 6 || absDx + absDy === 7;
+          const onCrossAxis = (absDx === 0 && absDy <= 4) || (absDy === 0 && absDx <= 6);
+          const onCornerCluster = absDx === 5 && absDy === 3;
+
+          if ((onOuterDiamond && absDx <= 5 && absDy <= 5) || dist <= 1.1) {
+            tier = 'primary';
+          } else if (onCrossAxis || onCornerCluster) {
+            tier = 'secondary';
+          }
+        }
+
+        const baseRadius =
+          tier === 'beacon'
+            ? 3.4
+            : tier === 'primary'
+            ? 3.1
+            : tier === 'secondary'
+            ? 2.1
+            : 1.15;
+
+        const baseColor =
+          tier === 'beacon'
+            ? '#D71921'
+            : tier === 'primary'
+            ? '#111111'
+            : tier === 'secondary'
+            ? '#71717A'
+            : '#D4D4D0';
+
+        items.push({
+          key: `${r}-${c}`,
+          row: r,
+          col: c,
+          cx: START_X + c * CELL_PITCH,
+          cy: START_Y + r * CELL_PITCH,
+          tier,
+          baseRadius,
+          baseColor,
+        });
+      }
+    }
+
+    return items;
+  }, [mode]);
+
+  // Interactive pointer proximity field on the dot matrix
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    const mediaReduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const mediaCoarse = window.matchMedia("(hover: none), (pointer: coarse)");
+    const mediaReduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const mediaCoarse = window.matchMedia('(hover: none), (pointer: coarse)');
     if (mediaReduced.matches || mediaCoarse.matches) return;
 
-    let targetX = 0;
-    let targetY = 0;
+    let pointerSvgX = -999;
+    let pointerSvgY = -999;
+    let normX = 0;
+    let normY = 0;
     let currentX = 0;
     let currentY = 0;
-    let pointerInside = false;
-    let rawSvgX = 220;
-    let rawSvgY = 196;
+    let active = false;
 
-    const updateFrame = () => {
-      currentX += (targetX - currentX) * 0.14;
-      currentY += (targetY - currentY) * 0.14;
+    const renderFrame = () => {
+      currentX += (normX - currentX) * 0.14;
+      currentY += (normY - currentY) * 0.14;
 
-      container.style.setProperty("--px", currentX.toFixed(3));
-      container.style.setProperty("--py", currentY.toFixed(3));
+      if (dialRef.current) {
+        const shiftX = currentX * 4.5;
+        const shiftY = currentY * 4.5;
+        dialRef.current.style.transform = `translate3d(${shiftX.toFixed(2)}px, ${shiftY.toFixed(2)}px, 0)`;
+      }
 
-      nodeGroupRefs.current.forEach((nodeEl, index) => {
-        if (!nodeEl) return;
-        const spec = DIAGRAM_NODES[index];
-        const dx = rawSvgX - spec.x;
-        const dy = rawSvgY - spec.y;
-        const dist = Math.hypot(dx, dy);
-        const isNear = pointerInside && dist < 78;
+      dotRefs.current.forEach((circleEl, idx) => {
+        if (!circleEl) return;
+        const dot = dots[idx];
+        if (!dot) return;
 
-        const shiftX = currentX * 8 * spec.parallaxFactor;
-        const shiftY = currentY * 8 * spec.parallaxFactor;
-        nodeEl.style.transform = `translate3d(${shiftX.toFixed(2)}px, ${shiftY.toFixed(2)}px, 0)`;
-        nodeEl.setAttribute("data-near", isNear ? "true" : "false");
+        if (!active) {
+          circleEl.setAttribute('r', String(dot.baseRadius));
+          circleEl.setAttribute('fill', dot.baseColor);
+          return;
+        }
+
+        const dist = Math.hypot(pointerSvgX - dot.cx, pointerSvgY - dot.cy);
+        const radiusThreshold = 76;
+
+        if (dist < radiusThreshold && dot.tier !== 'beacon') {
+          const intensity = 1 - dist / radiusThreshold;
+          const boostedR = dot.baseRadius + intensity * 1.65;
+          circleEl.setAttribute('r', boostedR.toFixed(2));
+          if (intensity > 0.45) {
+            circleEl.setAttribute('fill', '#111111');
+          } else if (dot.tier === 'ambient') {
+            circleEl.setAttribute('fill', '#71717A');
+          }
+        } else {
+          circleEl.setAttribute('r', String(dot.baseRadius));
+          circleEl.setAttribute('fill', dot.baseColor);
+        }
       });
 
-      if (
-        Math.abs(targetX - currentX) > 0.002 ||
-        Math.abs(targetY - currentY) > 0.002 ||
-        pointerInside
-      ) {
-        rafRef.current = window.requestAnimationFrame(updateFrame);
+      if (active || Math.abs(normX - currentX) > 0.003 || Math.abs(normY - currentY) > 0.003) {
+        rafRef.current = window.requestAnimationFrame(renderFrame);
       } else {
         rafRef.current = null;
       }
     };
 
-    const scheduleFrame = () => {
+    const schedule = () => {
       if (rafRef.current === null) {
-        rafRef.current = window.requestAnimationFrame(updateFrame);
+        rafRef.current = window.requestAnimationFrame(renderFrame);
       }
     };
 
-    const handlePointerMove = (event: PointerEvent) => {
+    const handlePointerMove = (e: PointerEvent) => {
       const rect = container.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return;
 
-      const relX = event.clientX - rect.left;
-      const relY = event.clientY - rect.top;
-      pointerInside =
-        relX >= 0 && relX <= rect.width && relY >= 0 && relY <= rect.height;
+      const relX = e.clientX - rect.left;
+      const relY = e.clientY - rect.top;
 
-      // Bounded normalized coordinates [-1, 1]
-      const normX = Math.max(-1, Math.min(1, (relX / rect.width - 0.5) * 2));
-      const normY = Math.max(-1, Math.min(1, (relY / rect.height - 0.5) * 2));
-      targetX = normX;
-      targetY = normY;
+      active = relX >= -40 && relX <= rect.width + 40 && relY >= -40 && relY <= rect.height + 40;
+      normX = Math.max(-1, Math.min(1, (relX / rect.width - 0.5) * 2));
+      normY = Math.max(-1, Math.min(1, (relY / rect.height - 0.5) * 2));
 
-      rawSvgX = (relX / rect.width) * 440;
-      rawSvgY = (relY / rect.height) * 380;
+      pointerSvgX = (relX / rect.width) * 400;
+      pointerSvgY = (relY / rect.height) * 272;
 
-      if (pointerFollowerRef.current) {
-        const clampedX = Math.max(18, Math.min(rect.width - 18, relX));
-        const clampedY = Math.max(18, Math.min(rect.height - 18, relY));
-        pointerFollowerRef.current.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0)`;
-        pointerFollowerRef.current.style.opacity = pointerInside ? "1" : "0";
-      }
-
-      scheduleFrame();
+      schedule();
     };
 
     const handlePointerLeave = () => {
-      pointerInside = false;
-      targetX = 0;
-      targetY = 0;
-      if (pointerFollowerRef.current) {
-        pointerFollowerRef.current.style.opacity = "0";
-      }
-      scheduleFrame();
+      active = false;
+      normX = 0;
+      normY = 0;
+      pointerSvgX = -999;
+      pointerSvgY = -999;
+      schedule();
     };
 
-    window.addEventListener("pointermove", handlePointerMove, { passive: true });
-    container.addEventListener("pointerleave", handlePointerLeave);
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    container.addEventListener('pointerleave', handlePointerLeave);
 
     return () => {
-      window.removeEventListener("pointermove", handlePointerMove);
-      container.removeEventListener("pointerleave", handlePointerLeave);
+      window.removeEventListener('pointermove', handlePointerMove);
+      container.removeEventListener('pointerleave', handlePointerLeave);
       if (rafRef.current !== null) {
         window.cancelAnimationFrame(rafRef.current);
       }
     };
-  }, []);
+  }, [dots]);
 
-  const statusText = hasError
-    ? "VALIDATION FAULT"
+  const statusLabel = hasError
+    ? 'FAULT DETECTED'
     : loading
-    ? "VERIFYING SESSION"
+    ? 'AUTHENTICATING'
     : online
-    ? "ADAPTIVE NODE READY"
-    : "LOCAL FALLBACK";
+    ? 'ADAPTIVE READY'
+    : 'LOCAL FALLBACK';
 
-  const statusProgress = hasError ? 35 : loading ? 72 : online ? 100 : 50;
+  const activeBars = hasError ? 8 : loading ? 18 : online ? 24 : 12;
 
   return (
     <aside
@@ -178,203 +252,150 @@ export const AuthVisualAccent: React.FC<AuthVisualAccentProps> = ({
       aria-hidden="true"
       data-testid="auth-visual-canvas"
     >
-      {/* Bounded Custom SVG Pointer Follower */}
-      <div ref={pointerFollowerRef} className="ovael-auth-canvas__pointer">
-        <svg width="24" height="24" viewBox="0 0 28 28" fill="none">
-          <circle
-            cx="14"
-            cy="14"
-            r="9"
-            stroke="#1E293B"
-            strokeOpacity="0.24"
-            strokeWidth="1"
-            strokeDasharray="2.5 2.5"
+      {/* Top Industrial Spec Strip */}
+      <div className="ovael-auth-canvas__topbar">
+        <div className="ovael-auth-canvas__topbar-left">
+          <span className="ovael-auth-canvas__mini-grid" />
+          <span>OVAEL-X // GLYPH MATRIX</span>
+        </div>
+        <div className="ovael-auth-canvas__topbar-right">
+          <span>SYS.01</span>
+          <span
+            className={`ovael-auth-canvas__beacon ${
+              hasError || !online ? 'ovael-auth-canvas__beacon--alert' : ''
+            }`}
           />
-          <circle cx="14" cy="14" r="1.75" fill="#2563EB" fillOpacity="0.65" />
-        </svg>
+        </div>
       </div>
 
-      {/* Top Technical Canvas Header */}
-      <div className="ovael-auth-canvas__header">
-        <span className="ovael-auth-canvas__tag">SYS.TOPOLOGY // 01</span>
-        <span className="ovael-auth-canvas__coord">
-          {mode === "signin" ? "MODE: SIGN_IN" : "MODE: REGISTER"}
-        </span>
-      </div>
+      {/* Center Dot-Matrix Glyph Stage */}
+      <div className="ovael-auth-canvas__matrix-stage">
+        {/* Corner Fiducial Crosshairs */}
+        <span className="ovael-auth-canvas__fiducial ovael-auth-canvas__fiducial--tl">+</span>
+        <span className="ovael-auth-canvas__fiducial ovael-auth-canvas__fiducial--tr">+</span>
+        <span className="ovael-auth-canvas__fiducial ovael-auth-canvas__fiducial--bl">+</span>
+        <span className="ovael-auth-canvas__fiducial ovael-auth-canvas__fiducial--br">+</span>
 
-      {/* Main Interactive SVG System Diagram */}
-      <div className="ovael-auth-canvas__stage">
         <svg
           className="ovael-auth-canvas__svg"
-          viewBox="0 0 440 380"
+          viewBox="0 0 400 272"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
         >
-          {/* Subtle calibration grid markings */}
-          <g className="ovael-auth-canvas__grid">
-            <line x1="40" y1="40" x2="400" y2="40" stroke="#ECEEF2" strokeWidth="1" />
-            <line
-              x1="40"
-              y1="196"
-              x2="400"
-              y2="196"
-              stroke="#ECEEF2"
-              strokeWidth="1"
-              strokeDasharray="3 5"
-            />
-            <line x1="40" y1="340" x2="400" y2="340" stroke="#ECEEF2" strokeWidth="1" />
-            <line
-              x1="220"
-              y1="24"
-              x2="220"
-              y2="356"
-              stroke="#ECEEF2"
-              strokeWidth="1"
-              strokeDasharray="3 5"
-            />
-
-            {/* Corner registration ticks */}
-            <path d="M40 48V40H48" stroke="#CBD5E1" strokeWidth="1.2" />
-            <path d="M400 48V40H392" stroke="#CBD5E1" strokeWidth="1.2" />
-            <path d="M40 332V340H48" stroke="#CBD5E1" strokeWidth="1.2" />
-            <path d="M400 332V340H392" stroke="#CBD5E1" strokeWidth="1.2" />
-          </g>
-
-          {/* Restrained circular orbital paths */}
-          <g className="ovael-auth-canvas__orbit">
+          {/* Subtle technical dial overlay */}
+          <g ref={dialRef} className="ovael-auth-canvas__dial">
             <circle
-              cx="220"
-              cy="196"
-              r="108"
-              stroke="#E2E8F0"
-              strokeWidth="1"
-              strokeDasharray="4 6"
+              cx={START_X + CENTER_COL * CELL_PITCH}
+              cy={START_Y + CENTER_ROW * CELL_PITCH}
+              r="98"
+              stroke="#D6D6D2"
+              strokeWidth="0.75"
+              strokeDasharray="2 6"
             />
             <circle
-              cx="220"
-              cy="196"
+              cx={START_X + CENTER_COL * CELL_PITCH}
+              cy={START_Y + CENTER_ROW * CELL_PITCH}
               r="62"
-              stroke="#E2E8F0"
-              strokeWidth="0.85"
+              stroke="#E4E4E0"
+              strokeWidth="0.75"
+            />
+            {/* Cardinal Calibration Hairlines */}
+            <line
+              x1={START_X + CENTER_COL * CELL_PITCH - 114}
+              y1={START_Y + CENTER_ROW * CELL_PITCH}
+              x2={START_X + CENTER_COL * CELL_PITCH - 92}
+              y2={START_Y + CENTER_ROW * CELL_PITCH}
+              stroke="#858585"
+              strokeWidth="1"
+            />
+            <line
+              x1={START_X + CENTER_COL * CELL_PITCH + 92}
+              y1={START_Y + CENTER_ROW * CELL_PITCH}
+              x2={START_X + CENTER_COL * CELL_PITCH + 114}
+              y2={START_Y + CENTER_ROW * CELL_PITCH}
+              stroke="#858585"
+              strokeWidth="1"
             />
           </g>
 
-          {/* Geometric connection paths with entrance draw animation */}
-          <g className="ovael-auth-canvas__edges">
-            {DIAGRAM_EDGES.map(([fromIdx, toIdx], idx) => {
-              const from = DIAGRAM_NODES[fromIdx];
-              const to = DIAGRAM_NODES[toIdx];
-              const isPrimaryEdge = fromIdx === 2 || toIdx === 2;
-              return (
-                <line
-                  key={`${from.id}-${to.id}`}
-                  x1={from.x}
-                  y1={from.y}
-                  x2={to.x}
-                  y2={to.y}
-                  stroke={isPrimaryEdge ? "#94A3B8" : "#CBD5E1"}
-                  strokeOpacity={isPrimaryEdge ? "0.65" : "0.45"}
-                  strokeWidth={isPrimaryEdge ? "1.15" : "0.9"}
-                  pathLength={100}
-                  className="ovael-auth-canvas__edge"
-                  style={{ animationDelay: `${180 + idx * 35}ms` }}
-                />
-              );
-            })}
-          </g>
-
-          {/* Interactive Nodes */}
-          <g className="ovael-auth-canvas__nodes">
-            {DIAGRAM_NODES.map((node, index) => {
-              const fillColor =
-                node.accent === "blue"
-                  ? "#2563EB"
-                  : node.accent === "amber"
-                  ? "#EAB308"
-                  : "#1E293B";
-
-              const isActiveModeNode =
-                (mode === "signin" && node.id === "N02") ||
-                (mode === "register" && node.id === "N05") ||
-                node.id === "N03";
-
-              return (
-                <g
-                  key={node.id}
-                  ref={(el) => {
-                    nodeGroupRefs.current[index] = el;
-                  }}
-                  className="ovael-auth-canvas__node"
-                  data-active={isActiveModeNode ? "true" : "false"}
-                >
-                  {/* Hover/Proximity Halo */}
-                  <circle
-                    cx={node.x}
-                    cy={node.y}
-                    r="16"
-                    className="ovael-auth-canvas__node-halo"
-                    stroke={fillColor}
-                    strokeWidth="1"
-                  />
-                  {/* Outer Ring */}
-                  <circle
-                    cx={node.x}
-                    cy={node.y}
-                    r={isActiveModeNode ? "7.5" : "5.5"}
-                    fill="#FFFFFF"
-                    stroke={isActiveModeNode ? fillColor : "#64748B"}
-                    strokeWidth="1.25"
-                  />
-                  {/* Core Dot */}
-                  <circle
-                    cx={node.x}
-                    cy={node.y}
-                    r={isActiveModeNode ? "3" : "2"}
-                    fill={fillColor}
-                  />
-                  {/* Node Annotation */}
-                  <text
-                    x={node.x + 12}
-                    y={node.y + 3}
-                    className="ovael-auth-canvas__node-label"
-                  >
-                    {node.id} · {node.label}
-                  </text>
-                </g>
-              );
-            })}
+          {/* 19x13 Precision Monochromatic Dot Matrix */}
+          <g className="ovael-auth-canvas__dots">
+            {dots.map((dot, index) => (
+              <circle
+                key={dot.key}
+                ref={(el) => {
+                  dotRefs.current[index] = el;
+                }}
+                cx={dot.cx}
+                cy={dot.cy}
+                r={dot.baseRadius}
+                fill={dot.baseColor}
+                className={`ovael-auth-canvas__dot ovael-auth-canvas__dot--${dot.tier}`}
+              />
+            ))}
           </g>
         </svg>
+
+        {/* Subtle bottom-left / bottom-right coordinate captions inside stage */}
+        <div className="ovael-auth-canvas__stage-footer">
+          <span>ARRAY: 19×13 ORTHO</span>
+          <span>{mode === 'signin' ? 'GLYPH // CORE.01' : 'GLYPH // INIT.02'}</span>
+        </div>
       </div>
 
-      {/* Integrated Index / Status Readout (Never Clipped) */}
-      <div className="ovael-auth-status-card" data-testid="auth-dot-matrix-motif">
-        <div className="ovael-auth-status-card__top">
-          <div className="ovael-auth-status-card__index">
+      {/* Segmented Hardware Signal Meter */}
+      <div className="ovael-auth-canvas__meter" role="presentation">
+        <div className="ovael-auth-canvas__meter-header">
+          <span>SIGNAL TELEMETRY</span>
+          <span>{online ? '100%' : '50%'}</span>
+        </div>
+        <div className="ovael-auth-canvas__meter-bars">
+          {Array.from({ length: 28 }).map((_, i) => (
             <span
-              className={`ovael-auth-status-card__led ${
+              key={i}
+              className={`ovael-auth-canvas__meter-bar ${
+                i < activeBars ? 'ovael-auth-canvas__meter-bar--active' : ''
+              } ${i === activeBars - 1 && hasError ? 'ovael-auth-canvas__meter-bar--error' : ''}`}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* 2x2 Architectural Bento Spec Table */}
+      <div className="ovael-auth-canvas__specs" data-testid="auth-dot-matrix-motif">
+        <div className="ovael-auth-canvas__spec-cell">
+          <span className="ovael-auth-canvas__spec-label">NODE STATUS</span>
+          <span className="ovael-auth-canvas__spec-value">
+            <span
+              className={`ovael-auth-canvas__status-dot ${
                 hasError
-                  ? "ovael-auth-status-card__led--error"
+                  ? 'ovael-auth-canvas__status-dot--error'
                   : online
-                  ? "ovael-auth-status-card__led--online"
-                  : "ovael-auth-status-card__led--offline"
+                  ? 'ovael-auth-canvas__status-dot--online'
+                  : 'ovael-auth-canvas__status-dot--offline'
               }`}
             />
-            <span>INDEX // 01</span>
-          </div>
-          <span className="ovael-auth-status-card__state">{statusText}</span>
+            {statusLabel}
+          </span>
         </div>
 
-        <div className="ovael-auth-status-card__bar" role="presentation">
-          <div
-            className="ovael-auth-status-card__bar-fill"
-            style={{ width: `${statusProgress}%` }}
-          />
+        <div className="ovael-auth-canvas__spec-cell">
+          <span className="ovael-auth-canvas__spec-label">ACCESS CHANNEL</span>
+          <span className="ovael-auth-canvas__spec-value">
+            {mode === 'signin' ? '01 // SIGN_IN' : '02 // REGISTER'}
+          </span>
         </div>
 
-        <div className="ovael-auth-status-card__meta">
-          <span>CHANNEL: {online ? "SYNCED" : "LOCAL"}</span>
-          <span>AUTH.{mode === "signin" ? "SIGNIN" : "REGISTER"}</span>
+        <div className="ovael-auth-canvas__spec-cell">
+          <span className="ovael-auth-canvas__spec-label">ARCHITECTURE</span>
+          <span className="ovael-auth-canvas__spec-value">ADAPTIVE.IR // V5</span>
+        </div>
+
+        <div className="ovael-auth-canvas__spec-cell">
+          <span className="ovael-auth-canvas__spec-label">INDEX</span>
+          <span className="ovael-auth-canvas__spec-value">
+            {online ? 'SYNCED · MONO' : 'LOCAL · CACHE'}
+          </span>
         </div>
       </div>
     </aside>

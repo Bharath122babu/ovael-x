@@ -677,170 +677,233 @@
 }
 
 /* --------------------------------------------------------------------------
-   6. Right-Side Interactive Motion Canvas & Integrated Status Card
+   6. Nothing-Inspired Dot-Matrix & Hardware Telemetry Module
    -------------------------------------------------------------------------- */
 .ovael-auth-canvas {
-  --px: 0;
-  --py: 0;
-  position: relative;
   width: 100%;
-  max-width: 460px;
-  padding: 22px 24px 20px;
-  border: 1px solid var(--auth-border);
-  border-radius: 8px;
-  background-color: #FCFDFE;
+  max-width: 440px;
+  background-color: #FFFFFF;
+  border: 1px solid #D6D6D2;
+  border-radius: 2px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
   box-sizing: border-box;
   overflow: hidden;
-  animation: ovaelAuthFadeUp 460ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+  user-select: none;
+  animation: ovaelAuthFadeUp 440ms cubic-bezier(0.22, 1, 0.36, 1) 160ms both;
 }
 
-.ovael-auth-canvas__pointer {
-  position: absolute;
-  top: -12px;
-  left: -12px;
-  width: 24px;
-  height: 24px;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 180ms ease;
-  will-change: transform, opacity;
-  z-index: 2;
-}
-
-.ovael-auth-canvas__header {
+/* Top Spec Strip */
+.ovael-auth-canvas__topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #E4E4E0;
+  background-color: #FFFFFF;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.68rem;
-  letter-spacing: 0.08em;
-  color: var(--auth-text-muted);
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: #111111;
 }
 
-.ovael-auth-canvas__stage {
-  width: 100%;
-  aspect-ratio: 440 / 340;
-  display: flex;
+.ovael-auth-canvas__topbar-left,
+.ovael-auth-canvas__topbar-right {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
+  gap: 8px;
+}
+
+.ovael-auth-canvas__topbar-right {
+  color: #666666;
+}
+
+.ovael-auth-canvas__mini-grid {
+  width: 8px;
+  height: 8px;
+  display: inline-block;
+  background-image: radial-gradient(#111111 1.25px, transparent 1.25px);
+  background-size: 4px 4px;
+}
+
+.ovael-auth-canvas__beacon {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #D71921;
+  display: inline-block;
+}
+
+.ovael-auth-canvas__beacon--alert {
+  background-color: #D71921;
+}
+
+/* Dot-Matrix Stage */
+.ovael-auth-canvas__matrix-stage {
+  position: relative;
+  width: 100%;
+  background-color: #F7F7F5;
+  border-bottom: 1px solid #E4E4E0;
+  padding: 18px 16px 12px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.ovael-auth-canvas__fiducial {
+  position: absolute;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1;
+  color: #858585;
+  pointer-events: none;
+}
+
+.ovael-auth-canvas__fiducial--tl {
+  top: 8px;
+  left: 10px;
+}
+
+.ovael-auth-canvas__fiducial--tr {
+  top: 8px;
+  right: 10px;
+}
+
+.ovael-auth-canvas__fiducial--bl {
+  bottom: 28px;
+  left: 10px;
+}
+
+.ovael-auth-canvas__fiducial--br {
+  bottom: 28px;
+  right: 10px;
 }
 
 .ovael-auth-canvas__svg {
   width: 100%;
-  height: 100%;
+  height: auto;
+  aspect-ratio: 400 / 272;
   display: block;
-  overflow: visible;
 }
 
-.ovael-auth-canvas__orbit {
-  transform: translate3d(calc(var(--px) * -4px), calc(var(--py) * -4px), 0);
-  transition: transform 60ms linear;
-}
-
-.ovael-auth-canvas__edge {
-  stroke-dasharray: 100;
-  stroke-dashoffset: 0;
-  animation: ovaelAuthDrawEdge 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.ovael-auth-canvas__node {
+.ovael-auth-canvas__dial {
   transition: transform 80ms linear;
   will-change: transform;
 }
 
-.ovael-auth-canvas__node-halo {
-  opacity: 0;
-  transform-box: fill-box;
-  transform-origin: center;
-  transform: scale(0.75);
-  transition: opacity 180ms ease, transform 180ms ease;
+.ovael-auth-canvas__dot {
+  transition: r 140ms ease, fill 140ms ease;
 }
 
-.ovael-auth-canvas__node[data-near='true'] .ovael-auth-canvas__node-halo,
-.ovael-auth-canvas__node[data-active='true'] .ovael-auth-canvas__node-halo {
-  opacity: 0.22;
-  transform: scale(1);
-}
-
-.ovael-auth-canvas__node-label {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 8.5px;
-  letter-spacing: 0.06em;
-  fill: #64748B;
-  opacity: 0.78;
-  transition: fill 160ms ease, opacity 160ms ease;
-}
-
-.ovael-auth-canvas__node[data-near='true'] .ovael-auth-canvas__node-label {
-  fill: #0F172A;
-  opacity: 1;
-}
-
-/* Integrated Index / Status Card inside Canvas */
-.ovael-auth-status-card {
-  padding-top: 12px;
-  border-top: 1px solid var(--auth-border);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  animation: ovaelAuthFadeUp 420ms cubic-bezier(0.22, 1, 0.36, 1) 260ms both;
-}
-
-.ovael-auth-status-card__top,
-.ovael-auth-status-card__meta {
+.ovael-auth-canvas__stage-footer {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  margin-top: 6px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.68rem;
-  letter-spacing: 0.08em;
-  color: var(--auth-text-muted);
+  font-size: 0.64rem;
+  letter-spacing: 0.1em;
+  color: #858585;
 }
 
-.ovael-auth-status-card__index {
+/* Segmented Hardware Signal Meter */
+.ovael-auth-canvas__meter {
+  padding: 12px 16px;
+  border-bottom: 1px solid #E4E4E0;
+  background-color: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ovael-auth-canvas__meter-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.64rem;
+  letter-spacing: 0.1em;
+  color: #858585;
+}
+
+.ovael-auth-canvas__meter-bars {
+  display: grid;
+  grid-template-columns: repeat(28, 1fr);
+  gap: 4px;
+  height: 10px;
+  align-items: stretch;
+}
+
+.ovael-auth-canvas__meter-bar {
+  background-color: #E4E4E0;
+  border-radius: 0.5px;
+  transition: background-color 180ms ease;
+}
+
+.ovael-auth-canvas__meter-bar--active {
+  background-color: #111111;
+}
+
+.ovael-auth-canvas__meter-bar--error {
+  background-color: #D71921;
+}
+
+/* 2x2 Architectural Bento Spec Grid */
+.ovael-auth-canvas__specs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background-color: #E4E4E0;
+  gap: 1px;
+}
+
+.ovael-auth-canvas__spec-cell {
+  background-color: #FFFFFF;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ovael-auth-canvas__spec-label {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  color: #858585;
+  text-transform: uppercase;
+}
+
+.ovael-auth-canvas__spec-value {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  color: var(--auth-text-primary);
-  font-weight: 500;
+  gap: 7px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #111111;
 }
 
-.ovael-auth-status-card__led {
+.ovael-auth-canvas__status-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   display: inline-block;
+  flex-shrink: 0;
 }
 
-.ovael-auth-status-card__led--online {
-  background-color: var(--auth-accent-blue);
+.ovael-auth-canvas__status-dot--online {
+  background-color: #111111;
 }
 
-.ovael-auth-status-card__led--offline {
-  background-color: var(--auth-text-muted);
+.ovael-auth-canvas__status-dot--offline {
+  background-color: #858585;
 }
 
-.ovael-auth-status-card__led--error {
-  background-color: var(--auth-error);
-}
-
-.ovael-auth-status-card__bar {
-  width: 100%;
-  height: 2px;
-  background-color: #E2E8F0;
-  border-radius: 1px;
-  overflow: hidden;
-}
-
-.ovael-auth-status-card__bar-fill {
-  height: 100%;
-  background-color: var(--auth-accent-navy);
-  transition: width 240ms ease;
+.ovael-auth-canvas__status-dot--error {
+  background-color: #D71921;
 }
 
 /* Footer */
@@ -947,18 +1010,10 @@
     font-size: 1.55rem;
   }
 
-  /* Keep the login form primary on compact mobile screens; show only the compact status bar */
-  .ovael-auth-canvas__stage {
+  /* Keep the login form primary on compact mobile screens; show compact spec telemetry */
+  .ovael-auth-canvas__stage,
+  .ovael-auth-canvas__matrix-stage {
     display: none;
-  }
-
-  .ovael-auth-canvas {
-    padding: 14px 16px;
-  }
-
-  .ovael-auth-status-card {
-    padding-top: 0;
-    border-top: none;
   }
 }
 
@@ -977,8 +1032,9 @@
   .ovael-auth-tabs,
   .ovael-auth-form,
   .ovael-auth-canvas,
-  .ovael-auth-status-card,
-  .ovael-auth-canvas__edge,
+  .ovael-auth-canvas__dial,
+  .ovael-auth-canvas__dot,
+  .ovael-auth-canvas__meter-bar,
   .ovael-auth-brand__mark,
   .ovael-auth-brand__center-node,
   .ovael-auth-submit,
@@ -991,3 +1047,4 @@
     display: none !important;
   }
 }
+
