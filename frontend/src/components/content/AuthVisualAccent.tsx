@@ -64,7 +64,6 @@ export const AuthVisualAccent: React.FC<AuthVisualAccentProps> = ({
         if (r === 2 && c === 13) {
           tier = 'beacon';
         } else if (mode === 'signin') {
-          // Concentric segmented glyph ring + precision core lock
           const onOuterGlyphRing =
             dist >= 4.2 &&
             dist <= 5.25 &&
@@ -82,7 +81,6 @@ export const AuthVisualAccent: React.FC<AuthVisualAccentProps> = ({
             tier = 'secondary';
           }
         } else {
-          // Register mode: Expanded radial synthesis matrix
           const onOuterDiamond = absDx + absDy === 6 || absDx + absDy === 7;
           const onCrossAxis = (absDx === 0 && absDy <= 4) || (absDy === 0 && absDx <= 6);
           const onCornerCluster = absDx === 5 && absDy === 3;
@@ -236,14 +234,12 @@ export const AuthVisualAccent: React.FC<AuthVisualAccentProps> = ({
   }, [dots]);
 
   const statusLabel = hasError
-    ? 'FAULT DETECTED'
+    ? 'FAULT'
     : loading
-    ? 'AUTHENTICATING'
+    ? 'SYNC'
     : online
-    ? 'ADAPTIVE READY'
-    : 'LOCAL FALLBACK';
-
-  const activeBars = hasError ? 8 : loading ? 18 : online ? 24 : 12;
+    ? 'ONLINE'
+    : 'OFFLINE';
 
   return (
     <aside
@@ -256,10 +252,10 @@ export const AuthVisualAccent: React.FC<AuthVisualAccentProps> = ({
       <div className="ovael-auth-canvas__topbar">
         <div className="ovael-auth-canvas__topbar-left">
           <span className="ovael-auth-canvas__mini-grid" />
-          <span>OVAEL-X // GLYPH MATRIX</span>
+          <span>OVAEL-X // MATRIX.01</span>
         </div>
         <div className="ovael-auth-canvas__topbar-right">
-          <span>SYS.01</span>
+          <span>SYS.IR</span>
           <span
             className={`ovael-auth-canvas__beacon ${
               hasError || !online ? 'ovael-auth-canvas__beacon--alert' : ''
@@ -299,7 +295,6 @@ export const AuthVisualAccent: React.FC<AuthVisualAccentProps> = ({
               stroke="#E4E4E0"
               strokeWidth="0.75"
             />
-            {/* Cardinal Calibration Hairlines */}
             <line
               x1={START_X + CENTER_COL * CELL_PITCH - 114}
               y1={START_Y + CENTER_ROW * CELL_PITCH}
@@ -336,66 +331,42 @@ export const AuthVisualAccent: React.FC<AuthVisualAccentProps> = ({
           </g>
         </svg>
 
-        {/* Subtle bottom-left / bottom-right coordinate captions inside stage */}
         <div className="ovael-auth-canvas__stage-footer">
-          <span>ARRAY: 19×13 ORTHO</span>
-          <span>{mode === 'signin' ? 'GLYPH // CORE.01' : 'GLYPH // INIT.02'}</span>
+          <span>ORTHO: 19×13</span>
+          <span>{mode === 'signin' ? 'GLYPH // 01' : 'GLYPH // 02'}</span>
         </div>
       </div>
 
-      {/* Segmented Hardware Signal Meter */}
-      <div className="ovael-auth-canvas__meter" role="presentation">
-        <div className="ovael-auth-canvas__meter-header">
-          <span>SIGNAL TELEMETRY</span>
-          <span>{online ? '100%' : '50%'}</span>
-        </div>
-        <div className="ovael-auth-canvas__meter-bars">
-          {Array.from({ length: 28 }).map((_, i) => (
+      {/* Clean Single-Line Telemetry Ticker (Replaces Bento Grid) */}
+      <div className="ovael-auth-canvas-ticker" data-testid="auth-dot-matrix-motif">
+        <div className="ovael-auth-canvas-ticker__item">
+          <span className="ovael-auth-canvas-ticker__label">STATUS</span>
+          <span className="ovael-auth-canvas-ticker__val">
             <span
-              key={i}
-              className={`ovael-auth-canvas__meter-bar ${
-                i < activeBars ? 'ovael-auth-canvas__meter-bar--active' : ''
-              } ${i === activeBars - 1 && hasError ? 'ovael-auth-canvas__meter-bar--error' : ''}`}
-            />
-          ))}
-        </div>
-      </div>
-
-      {/* 2x2 Architectural Bento Spec Table */}
-      <div className="ovael-auth-canvas__specs" data-testid="auth-dot-matrix-motif">
-        <div className="ovael-auth-canvas__spec-cell">
-          <span className="ovael-auth-canvas__spec-label">NODE STATUS</span>
-          <span className="ovael-auth-canvas__spec-value">
-            <span
-              className={`ovael-auth-canvas__status-dot ${
+              className={`ovael-auth-canvas-ticker__pulse ${
                 hasError
-                  ? 'ovael-auth-canvas__status-dot--error'
-                  : online
-                  ? 'ovael-auth-canvas__status-dot--online'
-                  : 'ovael-auth-canvas__status-dot--offline'
+                  ? 'ovael-auth-canvas-ticker__pulse--err'
+                  : 'ovael-auth-canvas-ticker__pulse--ok'
               }`}
             />
             {statusLabel}
           </span>
         </div>
 
-        <div className="ovael-auth-canvas__spec-cell">
-          <span className="ovael-auth-canvas__spec-label">ACCESS CHANNEL</span>
-          <span className="ovael-auth-canvas__spec-value">
+        <div className="ovael-auth-canvas-ticker__divider" />
+
+        <div className="ovael-auth-canvas-ticker__item">
+          <span className="ovael-auth-canvas-ticker__label">CHANNEL</span>
+          <span className="ovael-auth-canvas-ticker__val">
             {mode === 'signin' ? '01 // SIGN_IN' : '02 // REGISTER'}
           </span>
         </div>
 
-        <div className="ovael-auth-canvas__spec-cell">
-          <span className="ovael-auth-canvas__spec-label">ARCHITECTURE</span>
-          <span className="ovael-auth-canvas__spec-value">ADAPTIVE.IR // V5</span>
-        </div>
+        <div className="ovael-auth-canvas-ticker__divider" />
 
-        <div className="ovael-auth-canvas__spec-cell">
-          <span className="ovael-auth-canvas__spec-label">INDEX</span>
-          <span className="ovael-auth-canvas__spec-value">
-            {online ? 'SYNCED · MONO' : 'LOCAL · CACHE'}
-          </span>
+        <div className="ovael-auth-canvas-ticker__item">
+          <span className="ovael-auth-canvas-ticker__label">ENGINE</span>
+          <span className="ovael-auth-canvas-ticker__val">V5.IR</span>
         </div>
       </div>
     </aside>
