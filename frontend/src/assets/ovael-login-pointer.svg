@@ -1,20 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none">
-  <!-- Navy high-contrast backdrop shadow for sharp visibility on light surfaces -->
-  <circle cx="12" cy="12" r="7" stroke="#1E2544" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="8 3" opacity="0.9" />
-  <line x1="12" y1="2" x2="12" y2="6" stroke="#1E2544" stroke-width="2.6" stroke-linecap="round" />
-  <line x1="12" y1="18" x2="12" y2="22" stroke="#1E2544" stroke-width="2.6" stroke-linecap="round" />
-  <line x1="2" y1="12" x2="6" y2="12" stroke="#1E2544" stroke-width="2.6" stroke-linecap="round" />
-  <line x1="18" y1="12" x2="22" y2="12" stroke="#1E2544" stroke-width="2.6" stroke-linecap="round" />
-  <circle cx="12" cy="12" r="2.2" fill="#1E2544" stroke="#1E2544" stroke-width="1.2" />
-
-  <!-- Crisp foreground reticle in Brand Pale Cyan & Coral -->
-  <circle cx="12" cy="12" r="7" stroke="#D2FDFF" stroke-width="1.2" stroke-linecap="round" stroke-dasharray="8 3" />
-  <line x1="12" y1="3" x2="12" y2="6" stroke="#D2FDFF" stroke-width="1.2" stroke-linecap="round" />
-  <line x1="12" y1="18" x2="12" y2="21" stroke="#D2FDFF" stroke-width="1.2" stroke-linecap="round" />
-  <line x1="3" y1="12" x2="6" y2="12" stroke="#D2FDFF" stroke-width="1.2" stroke-linecap="round" />
-  <line x1="18" y1="12" x2="21" y2="12" stroke="#D2FDFF" stroke-width="1.2" stroke-linecap="round" />
-
-  <!-- Precision pinpoint center -->
-  <circle cx="12" cy="12" r="1.6" fill="#FFFFFF" />
-  <circle cx="12" cy="12" r="0.8" fill="#F4976C" />
+<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28" fill="none">
+  <circle cx="14" cy="14" r="9.5" stroke="#1E293B" stroke-opacity="0.28" stroke-width="1" stroke-dasharray="3 3" />
+  <line x1="14" y1="1" x2="14" y2="5" stroke="#1E293B" stroke-opacity="0.45" stroke-width="1" />
+  <line x1="14" y1="23" x2="14" y2="27" stroke="#1E293B" stroke-opacity="0.45" stroke-width="1" />
+  <line x1="1" y1="14" x2="5" y2="14" stroke="#1E293B" stroke-opacity="0.45" stroke-width="1" />
+  <line x1="23" y1="14" x2="27" y2="14" stroke="#1E293B" stroke-opacity="0.45" stroke-width="1" />
+  <circle cx="14" cy="14" r="2" fill="#2563EB" fill-opacity="0.75" />
 </svg>

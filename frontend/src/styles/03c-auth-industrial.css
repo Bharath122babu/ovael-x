@@ -1,18 +1,21 @@
 /* ==========================================================================
-   OVAEL-X AUTHENTICATION — NOTHING-INSPIRED WHITE-ONLY DESIGN SYSTEM
-   Monochromatic tokens: #FFFFFF, #F7F7F5, #111111, #666666, #858585, #D6D6D6, #D71921
+   OVAEL-X AUTHENTICATION — UNIFIED LAYOUT, FORM & MOTION CANVAS
    ========================================================================== */
 
 .ovael-auth-viewport {
   --auth-bg-primary: #FFFFFF;
-  --auth-bg-secondary: #F7F7F5;
-  --auth-text-primary: #111111;
-  --auth-text-secondary: #666666;
-  --auth-text-muted: #858585;
-  --auth-border: #D6D6D6;
-  --auth-surface-interactive: #F0F0EE;
+  --auth-bg-secondary: #F8FAFC;
+  --auth-text-primary: #111318;
+  --auth-text-secondary: #525866;
+  --auth-text-muted: #7C8494;
+  --auth-border: #DDE1E8;
+  --auth-border-hover: #94A3B8;
+  --auth-accent-blue: #2563EB;
+  --auth-accent-navy: #1E293B;
+  --auth-focus-ring: rgba(37, 99, 235, 0.14);
+  --auth-surface-interactive: #F1F5F9;
   --auth-error: #D71921;
-  --auth-btn-bg: #111111;
+  --auth-btn-bg: #111318;
   --auth-btn-text: #FFFFFF;
 
   min-height: 100vh;
@@ -22,9 +25,9 @@
   color: var(--auth-text-primary);
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   box-sizing: border-box;
   overflow-x: hidden;
+  overflow-y: auto;
   position: relative;
   -webkit-font-smoothing: antialiased;
 }
@@ -55,24 +58,59 @@
   background-color: rgba(255, 255, 255, 0.88);
 }
 
-/* Header */
+/* --------------------------------------------------------------------------
+   1. Unified Header
+   -------------------------------------------------------------------------- */
 .ovael-auth-header {
   position: relative;
   z-index: 1;
+  width: 100%;
+  border-bottom: 1px solid var(--auth-border);
+  background-color: var(--auth-bg-primary);
+  flex-shrink: 0;
+  animation: ovaelAuthFadeUp 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ovael-auth-header__inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 18px 40px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 20px 40px;
-  border-bottom: 1px solid var(--auth-border);
-  background-color: var(--auth-bg-primary);
+  box-sizing: border-box;
 }
 
 .ovael-auth-brand {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  outline: none;
+  cursor: default;
 }
 
+.ovael-auth-brand__mark {
+  display: block;
+  flex-shrink: 0;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ovael-auth-brand__center-node {
+  transform-origin: 12px 12px;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ovael-auth-brand:hover .ovael-auth-brand__mark,
+.ovael-auth-brand:focus-visible .ovael-auth-brand__mark {
+  transform: translateY(-1px);
+}
+
+.ovael-auth-brand:hover .ovael-auth-brand__center-node,
+.ovael-auth-brand:focus-visible .ovael-auth-brand__center-node {
+  transform: scale(1.18);
+}
+
+.ovael-auth-brand__wordmark,
 .ovael-auth-brand .auth-brand-wordmark {
   font-size: 0.875rem;
   font-weight: 600;
@@ -84,7 +122,7 @@
 .ovael-auth-header__meta {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .ovael-auth-header__connection {
@@ -93,15 +131,14 @@
 }
 
 .ovael-auth-header__dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   display: inline-block;
 }
 
 .ovael-auth-header__dot--online {
-  background-color: var(--auth-text-primary);
-  box-shadow: 0 0 0 2px rgba(17, 17, 17, 0.1);
+  background-color: var(--auth-accent-blue);
 }
 
 .ovael-auth-header__dot--checking {
@@ -120,26 +157,31 @@
   color: var(--auth-text-muted);
 }
 
-/* Main Stage — Asymmetrical Editorial Composition */
+/* --------------------------------------------------------------------------
+   2. Main Workspace & Balanced Two-Column Grid
+   -------------------------------------------------------------------------- */
 .ovael-auth-main {
   position: relative;
   z-index: 1;
-  flex: 1;
+  flex: 1 0 auto;
   display: flex;
   align-items: center;
+  justify-content: center;
   width: 100%;
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 48px 40px;
+  padding: 40px 40px 56px;
   box-sizing: border-box;
 }
 
 .ovael-auth-stage {
   width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
   display: grid;
-  grid-template-columns: minmax(0, 420px) 1fr;
-  align-items: end;
-  gap: 64px;
+  grid-template-columns: minmax(380px, 420px) minmax(320px, 460px);
+  justify-content: space-between;
+  align-items: center;
+  gap: 56px;
+  box-sizing: border-box;
 }
 
 .ovael-auth-column {
@@ -148,18 +190,16 @@
   background-color: var(--auth-bg-primary);
 }
 
-.ovael-auth-stage__aside {
-  justify-self: end;
-  align-self: end;
-}
-
-/* Typography Hierarchy */
+/* --------------------------------------------------------------------------
+   3. Typography & Coordinated Entrance Stagger
+   -------------------------------------------------------------------------- */
 .ovael-auth-intro {
-  margin-bottom: 28px;
+  margin-bottom: 24px;
+  animation: ovaelAuthFadeUp 400ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
 }
 
 .ovael-auth-eyebrow {
-  margin: 0 0 10px 0;
+  margin: 0 0 8px 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.72rem;
   font-weight: 500;
@@ -170,8 +210,8 @@
 
 .ovael-auth-heading {
   margin: 0 0 10px 0;
-  font-size: 1.875rem;
-  line-height: 1.18;
+  font-size: 1.85rem;
+  line-height: 1.2;
   font-weight: 600;
   letter-spacing: -0.025em;
   color: var(--auth-text-primary);
@@ -180,16 +220,19 @@
 .ovael-auth-supporting {
   margin: 0;
   font-size: 0.9375rem;
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--auth-text-secondary);
 }
 
-/* Minimal Underline Selector */
+/* --------------------------------------------------------------------------
+   4. Mode Selector Tabs
+   -------------------------------------------------------------------------- */
 .ovael-auth-tabs {
   display: flex;
-  gap: 24px;
+  gap: 28px;
   border-bottom: 1px solid var(--auth-border);
   margin-bottom: 24px;
+  animation: ovaelAuthFadeUp 400ms cubic-bezier(0.22, 1, 0.36, 1) 110ms both;
 }
 
 .ovael-auth-tab {
@@ -198,14 +241,14 @@
   border: none;
   border-bottom: 2px solid transparent;
   margin-bottom: -1px;
-  padding: 10px 0;
+  padding: 10px 2px;
   font-size: 0.875rem;
   font-weight: 500;
   color: var(--auth-text-muted);
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
-  transition: color 140ms ease, border-color 140ms ease;
+  transition: color 150ms ease, border-color 150ms ease;
 }
 
 .ovael-auth-tab:hover:not(:disabled) {
@@ -223,15 +266,19 @@
 }
 
 .ovael-auth-tab:focus-visible {
-  outline: 2px solid var(--auth-text-primary);
+  outline: 2px solid var(--auth-accent-blue);
   outline-offset: 2px;
+  border-radius: 2px;
 }
 
-/* Form Controls */
+/* --------------------------------------------------------------------------
+   5. Refined Form Controls
+   -------------------------------------------------------------------------- */
 .ovael-auth-form {
   display: flex;
   flex-direction: column;
   gap: 18px;
+  animation: ovaelAuthFadeUp 420ms cubic-bezier(0.22, 1, 0.36, 1) 150ms both;
 }
 
 .ovael-auth-banner {
@@ -241,15 +288,15 @@
   padding: 10px 12px;
   font-size: 0.8125rem;
   line-height: 1.45;
+  border-radius: 6px;
   border: 1px solid var(--auth-border);
   background-color: var(--auth-bg-secondary);
-  margin-bottom: 18px;
 }
 
 .ovael-auth-banner--error {
-  border-color: var(--auth-error);
+  border-color: rgba(215, 25, 33, 0.35);
   color: var(--auth-error);
-  background-color: var(--auth-bg-primary);
+  background-color: #FFF8F8;
 }
 
 .ovael-auth-banner--notice {
@@ -263,9 +310,6 @@
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.08em;
-  padding: 1px 4px;
-  border: 1px solid currentColor;
-  flex-shrink: 0;
 }
 
 .ovael-auth-banner__content {
@@ -295,7 +339,7 @@
 .ovael-auth-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
 }
 
 .ovael-auth-field__header {
@@ -342,33 +386,35 @@
 
 .ovael-auth-input {
   width: 100%;
-  height: 42px;
-  padding: 0 12px;
+  height: 44px;
+  padding: 0 13px;
   box-sizing: border-box;
   font-size: 0.9375rem;
   color: var(--auth-text-primary);
   background-color: var(--auth-bg-primary);
   border: 1px solid var(--auth-border);
-  border-radius: 2px;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  border-radius: 6px;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
 }
 
 .ovael-auth-input::placeholder {
   color: var(--auth-text-muted);
 }
 
-.ovael-auth-input:hover:not(:disabled) {
-  border-color: var(--auth-text-secondary);
+.ovael-auth-input:hover:not(:disabled):not(:focus) {
+  border-color: var(--auth-border-hover);
 }
 
 .ovael-auth-input:focus {
   outline: none;
-  border-color: var(--auth-text-primary);
+  border-color: var(--auth-accent-navy);
+  box-shadow: 0 0 0 3px var(--auth-focus-ring);
 }
 
 .ovael-auth-input--error,
 .ovael-auth-input--error:focus {
   border-color: var(--auth-error);
+  box-shadow: 0 0 0 3px rgba(215, 25, 33, 0.1);
 }
 
 .ovael-auth-password-wrap {
@@ -378,15 +424,16 @@
 }
 
 .ovael-auth-input--password {
-  padding-right: 40px;
+  padding-right: 42px;
 }
 
 .ovael-auth-password-toggle {
   position: absolute;
-  right: 1px;
-  top: 1px;
-  bottom: 1px;
-  width: 38px;
+  right: 4px;
+  top: 4px;
+  bottom: 4px;
+  width: 34px;
+  border-radius: 4px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -394,6 +441,7 @@
   border: none;
   color: var(--auth-text-secondary);
   cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease;
 }
 
 .ovael-auth-password-toggle:hover:not(:disabled) {
@@ -402,7 +450,7 @@
 }
 
 .ovael-auth-password-toggle:focus-visible {
-  outline: 2px solid var(--auth-text-primary);
+  outline: 2px solid var(--auth-accent-blue);
   outline-offset: -2px;
 }
 
@@ -412,7 +460,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 22px;
+  min-height: 24px;
+  margin-top: 2px;
 }
 
 .ovael-auth-checkbox {
@@ -424,10 +473,11 @@
 }
 
 .ovael-auth-checkbox__input {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
   margin: 0;
   accent-color: var(--auth-text-primary);
+  border-radius: 3px;
   cursor: pointer;
 }
 
@@ -441,50 +491,57 @@
   appearance: none;
   background: none;
   border: none;
-  padding: 0;
+  padding: 2px 0;
   font-size: 0.8125rem;
+  font-weight: 500;
   color: var(--auth-text-secondary);
   text-decoration: underline;
+  text-decoration-color: var(--auth-border-hover);
   text-underline-offset: 3px;
   cursor: pointer;
+  transition: color 140ms ease, text-decoration-color 140ms ease;
 }
 
 .ovael-auth-recovery-link:hover:not(:disabled),
 .ovael-auth-switch-link:hover:not(:disabled) {
   color: var(--auth-text-primary);
+  text-decoration-color: var(--auth-text-primary);
 }
 
 .ovael-auth-recovery-link:focus-visible,
 .ovael-auth-switch-link:focus-visible {
-  outline: 2px solid var(--auth-text-primary);
+  outline: 2px solid var(--auth-accent-blue);
   outline-offset: 2px;
+  border-radius: 2px;
 }
 
 /* Primary Action Button */
 .ovael-auth-submit {
   width: 100%;
-  height: 44px;
-  padding: 0 16px;
+  height: 46px;
+  padding: 0 18px;
+  margin-top: 4px;
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
   background-color: var(--auth-btn-bg);
   color: var(--auth-btn-text);
   border: 1px solid var(--auth-btn-bg);
-  border-radius: 2px;
+  border-radius: 6px;
   font-size: 0.875rem;
   font-weight: 500;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.015em;
   cursor: pointer;
-  transition: background-color 140ms ease, opacity 140ms ease;
+  transition: background-color 150ms ease, transform 120ms ease, opacity 150ms ease;
 }
 
 .ovael-auth-submit:hover:not(:disabled) {
-  background-color: #262626;
+  background-color: #1E2430;
 }
 
 .ovael-auth-submit:active:not(:disabled) {
-  background-color: #000000;
+  background-color: #0B0D11;
+  transform: translateY(1px);
 }
 
 .ovael-auth-submit:disabled {
@@ -493,21 +550,27 @@
 }
 
 .ovael-auth-submit:focus-visible {
-  outline: 2px solid var(--auth-text-primary);
+  outline: 2px solid var(--auth-accent-blue);
   outline-offset: 2px;
 }
 
 .ovael-auth-submit__arrow {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  display: inline-block;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ovael-auth-submit:hover:not(:disabled) .ovael-auth-submit__arrow {
+  transform: translateX(4px);
 }
 
 .ovael-auth-switch-prompt {
-  margin: 2px 0 0 0;
+  margin: 4px 0 0 0;
   font-size: 0.8125rem;
   color: var(--auth-text-secondary);
 }
 
-/* Dev pill */
+/* Dev Pill */
 .ovael-auth-dev {
   padding-top: 10px;
   border-top: 1px dashed var(--auth-border);
@@ -520,7 +583,7 @@
   padding: 6px 12px;
   background-color: var(--auth-bg-secondary);
   border: 1px solid var(--auth-border);
-  border-radius: 2px;
+  border-radius: 4px;
   font-size: 0.75rem;
   color: var(--auth-text-secondary);
   cursor: pointer;
@@ -533,13 +596,14 @@
   border-color: #999999;
 }
 
-/* Dedicated Recovery Presentation */
+/* Dedicated Single-Use Key Recovery Card */
 .ovael-auth-recovery {
   display: flex;
   flex-direction: column;
   gap: 16px;
   padding: 24px;
   border: 1px solid var(--auth-border);
+  border-radius: 8px;
   background-color: var(--auth-bg-primary);
 }
 
@@ -560,6 +624,7 @@
 .ovael-auth-recovery__code-box {
   padding: 14px 16px;
   border: 1px solid var(--auth-border);
+  border-radius: 6px;
   background-color: var(--auth-bg-secondary);
 }
 
@@ -588,7 +653,7 @@
   gap: 6px;
   background-color: var(--auth-bg-secondary);
   border: 1px solid var(--auth-border);
-  border-radius: 2px;
+  border-radius: 4px;
   font-size: 0.8125rem;
   font-weight: 500;
   color: var(--auth-text-primary);
@@ -611,20 +676,41 @@
   margin-top: 4px;
 }
 
-/* Secondary Dot-Matrix Motif */
-.ovael-auth-motif {
-  justify-self: end;
-  align-self: end;
+/* --------------------------------------------------------------------------
+   6. Right-Side Interactive Motion Canvas & Integrated Status Card
+   -------------------------------------------------------------------------- */
+.ovael-auth-canvas {
+  --px: 0;
+  --py: 0;
+  position: relative;
+  width: 100%;
+  max-width: 460px;
+  padding: 22px 24px 20px;
+  border: 1px solid var(--auth-border);
+  border-radius: 8px;
+  background-color: #FCFDFE;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 16px;
-  border-left: 1px solid var(--auth-border);
-  background-color: var(--auth-bg-secondary);
+  gap: 14px;
+  box-sizing: border-box;
+  overflow: hidden;
+  animation: ovaelAuthFadeUp 460ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
 }
 
-.ovael-auth-motif__meta,
-.ovael-auth-motif__status {
+.ovael-auth-canvas__pointer {
+  position: absolute;
+  top: -12px;
+  left: -12px;
+  width: 24px;
+  height: 24px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms ease;
+  will-change: transform, opacity;
+  z-index: 2;
+}
+
+.ovael-auth-canvas__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -635,45 +721,146 @@
   color: var(--auth-text-muted);
 }
 
-.ovael-auth-motif__led {
-  width: 5px;
-  height: 5px;
+.ovael-auth-canvas__stage {
+  width: 100%;
+  aspect-ratio: 440 / 340;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ovael-auth-canvas__svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.ovael-auth-canvas__orbit {
+  transform: translate3d(calc(var(--px) * -4px), calc(var(--py) * -4px), 0);
+  transition: transform 60ms linear;
+}
+
+.ovael-auth-canvas__edge {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+  animation: ovaelAuthDrawEdge 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ovael-auth-canvas__node {
+  transition: transform 80ms linear;
+  will-change: transform;
+}
+
+.ovael-auth-canvas__node-halo {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(0.75);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.ovael-auth-canvas__node[data-near='true'] .ovael-auth-canvas__node-halo,
+.ovael-auth-canvas__node[data-active='true'] .ovael-auth-canvas__node-halo {
+  opacity: 0.22;
+  transform: scale(1);
+}
+
+.ovael-auth-canvas__node-label {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 8.5px;
+  letter-spacing: 0.06em;
+  fill: #64748B;
+  opacity: 0.78;
+  transition: fill 160ms ease, opacity 160ms ease;
+}
+
+.ovael-auth-canvas__node[data-near='true'] .ovael-auth-canvas__node-label {
+  fill: #0F172A;
+  opacity: 1;
+}
+
+/* Integrated Index / Status Card inside Canvas */
+.ovael-auth-status-card {
+  padding-top: 12px;
+  border-top: 1px solid var(--auth-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: ovaelAuthFadeUp 420ms cubic-bezier(0.22, 1, 0.36, 1) 260ms both;
+}
+
+.ovael-auth-status-card__top,
+.ovael-auth-status-card__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  color: var(--auth-text-muted);
+}
+
+.ovael-auth-status-card__index {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--auth-text-primary);
+  font-weight: 500;
+}
+
+.ovael-auth-status-card__led {
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   display: inline-block;
-  margin-right: 6px;
 }
 
-.ovael-auth-motif__led--online {
-  background-color: var(--auth-text-primary);
+.ovael-auth-status-card__led--online {
+  background-color: var(--auth-accent-blue);
 }
 
-.ovael-auth-motif__led--offline {
+.ovael-auth-status-card__led--offline {
   background-color: var(--auth-text-muted);
+}
+
+.ovael-auth-status-card__led--error {
+  background-color: var(--auth-error);
+}
+
+.ovael-auth-status-card__bar {
+  width: 100%;
+  height: 2px;
+  background-color: #E2E8F0;
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.ovael-auth-status-card__bar-fill {
+  height: 100%;
+  background-color: var(--auth-accent-navy);
+  transition: width 240ms ease;
 }
 
 /* Footer */
 .ovael-auth-footer {
-  position: relative;
-  z-index: 1;
-  padding: 16px 40px;
+  width: 100%;
   border-top: 1px solid var(--auth-border);
-  background-color: var(--auth-bg-primary);
+  flex-shrink: 0;
 }
 
 .ovael-auth-footer__inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 14px 40px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.72rem;
+  color: var(--auth-text-muted);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  max-width: 1200px;
-  margin: 0 auto;
-}
-
-.ovael-auth-footer__meta {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.72rem;
-  color: var(--auth-text-muted);
-  letter-spacing: 0.08em;
 }
 
 .ovael-auth-retry-btn {
@@ -689,56 +876,118 @@
   cursor: pointer;
 }
 
-/* Responsive Breakpoints */
-@media (max-width: 900px) {
-  .ovael-auth-header,
+/* --------------------------------------------------------------------------
+   7. Keyframes
+   -------------------------------------------------------------------------- */
+@keyframes ovaelAuthFadeUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ovaelAuthDrawEdge {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   8. Responsive Breakpoints & Short-Screen Laptop Adaptation
+   -------------------------------------------------------------------------- */
+@media (max-height: 760px) and (min-width: 921px) {
+  .ovael-auth-main {
+    padding-top: 24px;
+    padding-bottom: 32px;
+  }
+
+  .ovael-auth-canvas__stage {
+    aspect-ratio: 440 / 270;
+  }
+}
+
+@media (max-width: 920px) {
+  .ovael-auth-header__inner,
   .ovael-auth-main,
-  .ovael-auth-footer {
+  .ovael-auth-footer__inner {
     padding-left: 24px;
     padding-right: 24px;
   }
 
   .ovael-auth-stage {
     grid-template-columns: 1fr;
-    gap: 40px;
+    justify-items: center;
+    gap: 36px;
   }
 
-  .ovael-auth-stage__aside {
-    justify-self: start;
-  }
-
-  .ovael-auth-motif {
-    justify-self: start;
+  .ovael-auth-column,
+  .ovael-auth-canvas {
+    max-width: 440px;
   }
 }
 
-@media (max-width: 540px) {
-  .ovael-auth-header {
-    padding: 16px 20px;
+@media (max-width: 560px) {
+  .ovael-auth-header__inner {
+    padding: 14px 20px;
   }
 
   .ovael-auth-main {
-    padding: 32px 20px;
+    padding: 28px 20px 40px;
     align-items: flex-start;
   }
 
-  .ovael-auth-column {
-    max-width: 100%;
+  .ovael-auth-heading {
+    font-size: 1.55rem;
   }
 
-  .ovael-auth-heading {
-    font-size: 1.5rem;
+  /* Keep the login form primary on compact mobile screens; show only the compact status bar */
+  .ovael-auth-canvas__stage {
+    display: none;
+  }
+
+  .ovael-auth-canvas {
+    padding: 14px 16px;
+  }
+
+  .ovael-auth-status-card {
+    padding-top: 0;
+    border-top: none;
   }
 }
 
-/* Reduced Motion */
+@media (hover: none), (pointer: coarse) {
+  .ovael-auth-canvas__pointer {
+    display: none !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   9. Reduced Motion Support
+   -------------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
-  .ovael-auth-tab,
-  .ovael-auth-input,
+  .ovael-auth-header,
+  .ovael-auth-intro,
+  .ovael-auth-tabs,
+  .ovael-auth-form,
+  .ovael-auth-canvas,
+  .ovael-auth-status-card,
+  .ovael-auth-canvas__edge,
+  .ovael-auth-brand__mark,
+  .ovael-auth-brand__center-node,
   .ovael-auth-submit,
-  .ovael-auth-motif__dot,
-  .ovael-auth-motif__dot--active {
-    transition: none !important;
+  .ovael-auth-submit__arrow {
     animation: none !important;
+    transition: none !important;
+  }
+
+  .ovael-auth-canvas__pointer {
+    display: none !important;
   }
 }

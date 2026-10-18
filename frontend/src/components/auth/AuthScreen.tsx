@@ -35,7 +35,7 @@ export interface AuthScreenProps {
   onRegisteredRecovery?: (key: string) => void;
   onModeChange?: (mode: "login" | "register") => void;
 
-  // Additional props for backward/extended compatibility
+  // Extended / prompt-compatible props
   mode?: AuthMode;
   learnerId?: string;
   onLearnerIdChange?: (value: string) => void;
@@ -557,73 +557,86 @@ export function AuthScreen({
         <div className="ovael-auth-video-wash" aria-hidden="true" />
       </div>
 
-      {/* Top Product Header */}
+      {/* Unified Header */}
       <header className="ovael-auth-header" role="banner">
-        <div className="ovael-auth-brand brand auth-brand-mini">
-          <span className="brand-mark auth-brand-mark" aria-hidden="true">
-            <svg
-              className="auth-brand-mark-svg"
-              viewBox="0 0 32 32"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              focusable="false"
-              aria-hidden="true"
-            >
-              <rect
-                className="auth-brand-frame-path"
-                x="1.5"
-                y="1.5"
-                width="29"
-                height="29"
-                rx="5"
-                stroke="#B4DFE5"
-                strokeWidth="0.9"
-                vectorEffect="non-scaling-stroke"
-              />
-              <path
-                className="auth-brand-glint"
-                d="M5 2.5H11M2.5 5V11"
-                stroke="#FBE8A6"
-                strokeWidth="1.2"
-                strokeLinecap="round"
-                vectorEffect="non-scaling-stroke"
-              />
-            </svg>
-            <span className="auth-brand-mark-glyph">O</span>
-          </span>
-          <span className="brand-name auth-brand-wordmark">OVAEL-X</span>
-        </div>
-
-        <div className="ovael-auth-header__meta">
+        <div className="ovael-auth-header__inner">
           <div
-            className="ovael-auth-header__connection"
-            title={
-              connection === "online"
-                ? "Adaptive backend online"
-                : connection === "checking"
-                  ? "Checking connection…"
-                  : "Offline / local fallback"
-            }
+            className="ovael-auth-brand brand auth-brand-mini"
+            tabIndex={0}
+            aria-label="OVAEL-X"
           >
-            <span
-              className={`ovael-auth-header__dot ${
-                connection === "online"
-                  ? "ovael-auth-header__dot--online"
-                  : connection === "checking"
-                    ? "ovael-auth-header__dot--checking"
-                    : "ovael-auth-header__dot--offline"
-              }`}
-              aria-hidden="true"
-            />
-            <span className="sr-only">Backend: {connection}</span>
+            <span className="brand-mark auth-brand-mark" aria-hidden="true">
+              <svg
+                className="auth-brand-mark-svg"
+                viewBox="0 0 32 32"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                focusable="false"
+                aria-hidden="true"
+              >
+                <rect
+                  className="auth-brand-frame-path"
+                  x="1.5"
+                  y="1.5"
+                  width="29"
+                  height="29"
+                  rx="5"
+                  stroke="#B4DFE5"
+                  strokeWidth="0.9"
+                  vectorEffect="non-scaling-stroke"
+                />
+                <path
+                  className="auth-brand-glint"
+                  d="M5 2.5H11M2.5 5V11"
+                  stroke="#FBE8A6"
+                  strokeWidth="1.2"
+                  strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </svg>
+              <span className="auth-brand-mark-glyph">O</span>
+            </span>
+            <span className="brand-name auth-brand-wordmark">OVAEL-X</span>
           </div>
-          <span className="ovael-auth-header__annotation">LEARNER ACCESS / 01</span>
+
+          <div className="ovael-auth-header__meta">
+            <span
+              className="ovael-auth-header__connection"
+              title={
+                connection === "online"
+                  ? "Adaptive backend online"
+                  : connection === "checking"
+                    ? "Checking connection…"
+                    : "Offline / local fallback"
+              }
+            >
+              <span
+                className={`ovael-auth-header__dot ${
+                  connection === "online"
+                    ? "ovael-auth-header__dot--online"
+                    : connection === "checking"
+                      ? "ovael-auth-header__dot--checking"
+                      : "ovael-auth-header__dot--offline"
+                }`}
+                aria-hidden="true"
+              />
+              <span className="sr-only">
+                {connection === "online"
+                  ? "Backend online"
+                  : connection === "checking"
+                    ? "Connecting to backend"
+                    : "Backend offline"}
+              </span>
+            </span>
+            <span className="ovael-auth-header__annotation">LEARNER ACCESS / 01</span>
+          </div>
         </div>
       </header>
 
-      {/* Main Asymmetrical Workspace Stage */}
+      {/* Balanced Main Workspace */}
       <main className="ovael-auth-main">
         <div className="ovael-auth-stage">
+          {/* Left Column: Authentication Form */}
           <section
             className="ovael-auth-column"
             aria-labelledby="ovael-auth-heading"
@@ -653,7 +666,7 @@ export function AuthScreen({
               </p>
             </div>
 
-            {/* Minimal Underline Mode Selector */}
+            {/* Mode Selector Tabs */}
             <div
               className="ovael-auth-tabs"
               role="tablist"
@@ -716,6 +729,7 @@ export function AuthScreen({
                         type="button"
                         className="ovael-auth-inline-link"
                         onClick={() => handleModeSwitch("login")}
+                        onMouseDown={(e) => e.preventDefault()}
                       >
                         Sign in instead
                       </button>
@@ -988,6 +1002,7 @@ export function AuthScreen({
                       type="button"
                       className="ovael-auth-password-toggle password-toggle-btn"
                       onClick={handleTogglePassword}
+                      onMouseDown={(e) => e.preventDefault()}
                       aria-label={showPassword ? "Hide password" : "Show password"}
                       aria-pressed={showPassword}
                       disabled={authBusy}
@@ -1003,8 +1018,9 @@ export function AuthScreen({
                           <path
                             d="M3 3L21 21M10.58 10.58A2 2 0 0013.42 13.42M9.88 5.09A9.77 9.77 0 0112 5c5 0 9.27 3.11 11 7.5a11.77 11.77 0 01-2.16 3.19M6.61 6.61A11.75 11.75 0 001 12.5C2.73 16.89 7 20 12 20a9.77 9.77 0 005.39-1.61"
                             stroke="currentColor"
-                            strokeWidth="1.5"
-                            strokeLinecap="square"
+                            strokeWidth="1.6"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
                           />
                         </svg>
                       ) : (
@@ -1016,16 +1032,18 @@ export function AuthScreen({
                           aria-hidden="true"
                         >
                           <path
-                            d="M1 12C2.73 7.61 7 4.5 12 4.5S21.27 7.61 23 12c-1.73 4.39-6 7.5-11 7.5S2.73 16.39 1 12z"
+                            d="M1.5 12C3.23 7.61 7.25 4.5 12 4.5S20.77 7.61 22.5 12c-1.73 4.39-5.75 7.5-10.5 7.5S3.23 16.39 1.5 12z"
                             stroke="currentColor"
-                            strokeWidth="1.5"
+                            strokeWidth="1.6"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
                           />
                           <circle
                             cx="12"
                             cy="12"
                             r="3"
                             stroke="currentColor"
-                            strokeWidth="1.5"
+                            strokeWidth="1.6"
                           />
                         </svg>
                       )}
@@ -1168,22 +1186,20 @@ export function AuthScreen({
             )}
           </section>
 
-          {/* Right Side / Secondary Dot-Matrix Technical Calibration Motif */}
-          <div className="ovael-auth-stage__aside">
-            <AuthVisualAccent
-              mode={isRegister ? "register" : "signin"}
-              online={effectiveOnline}
-            />
-          </div>
+          {/* Right Column: Interactive System Diagram + Integrated Index/Status */}
+          <AuthVisualAccent
+            mode={isRegister ? "register" : "signin"}
+            online={effectiveOnline}
+            loading={authBusy || loading}
+            hasError={Boolean(activeError)}
+          />
         </div>
       </main>
 
       {/* Minimal Industrial Footer */}
       <footer className="ovael-auth-footer">
         <div className="ovael-auth-footer__inner">
-          <span className="ovael-auth-footer__meta">
-            {versionLabel}
-          </span>
+          <span className="ovael-auth-footer__meta">{versionLabel}</span>
           {connection === "offline" && (
             <button
               type="button"
