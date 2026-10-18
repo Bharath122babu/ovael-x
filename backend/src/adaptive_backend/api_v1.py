@@ -1151,34 +1151,36 @@ def causal_gap_plot(case_id: str, request: Request) -> Response:
             positions[str(node["id"])] = (columns.get(role, 2.0), y)
 
     fig, ax = plt.subplots(figsize=(10, 4.8), facecolor="#f7f6f1")
-    ax.set_facecolor("#f7f6f1")
-    for edge in graph.get("edges") or []:
-        source = positions.get(str(edge.get("source")))
-        target = positions.get(str(edge.get("target")))
-        if not source or not target:
-            continue
-        ax.annotate("", xy=target, xytext=source, arrowprops={"arrowstyle": "->", "color": "#9aa1a6", "lw": 1.2})
-    palette = {"upstream": "#d9e3fb", "cause": "#f4dfc7", "focus": "#2859d8", "downstream": "#d8eee7"}
-    for node in nodes:
-        node_id = str(node.get("id"))
-        x, y = positions.get(node_id, (2.0, 0.0))
-        role = str(node.get("role"))
-        color = palette.get(role, "#e7e7e2")
-        text_color = "white" if role == "focus" else "#17202b"
-        ax.scatter([x], [y], s=2200 if role == "focus" else 1600, c=[color], edgecolors="#17202b", linewidths=0.8, zorder=3)
-        label = str(node.get("label") or node_id)
-        if len(label) > 22:
-            label = label[:20] + "…"
-        ax.text(x, y, label, ha="center", va="center", color=text_color, fontsize=9, weight="semibold", zorder=4, wrap=True)
-    ax.set_title(f"Causal gap working graph · {case.get('concept_name')}", loc="left", fontsize=15, color="#17202b", pad=16)
-    ax.text(0.0, -0.08, "Heuristic support, not a diagnosis or calibrated probability", transform=ax.transAxes, fontsize=9, color="#68727b")
-    ax.set_xlim(0, 6)
-    ax.set_ylim(-2.2, 2.2)
-    ax.axis("off")
-    fig.tight_layout()
-    out = BytesIO()
-    fig.savefig(out, format="png", dpi=180, bbox_inches="tight", facecolor=fig.get_facecolor())
-    plt.close(fig)
+    try:
+        ax.set_facecolor("#f7f6f1")
+        for edge in graph.get("edges") or []:
+            source = positions.get(str(edge.get("source")))
+            target = positions.get(str(edge.get("target")))
+            if not source or not target:
+                continue
+            ax.annotate("", xy=target, xytext=source, arrowprops={"arrowstyle": "->", "color": "#9aa1a6", "lw": 1.2})
+        palette = {"upstream": "#d9e3fb", "cause": "#f4dfc7", "focus": "#2859d8", "downstream": "#d8eee7"}
+        for node in nodes:
+            node_id = str(node.get("id"))
+            x, y = positions.get(node_id, (2.0, 0.0))
+            role = str(node.get("role"))
+            color = palette.get(role, "#e7e7e2")
+            text_color = "white" if role == "focus" else "#17202b"
+            ax.scatter([x], [y], s=2200 if role == "focus" else 1600, c=[color], edgecolors="#17202b", linewidths=0.8, zorder=3)
+            label = str(node.get("label") or node_id)
+            if len(label) > 22:
+                label = label[:20] + "…"
+            ax.text(x, y, label, ha="center", va="center", color=text_color, fontsize=9, weight="semibold", zorder=4, wrap=True)
+        ax.set_title(f"Causal gap working graph · {case.get('concept_name')}", loc="left", fontsize=15, color="#17202b", pad=16)
+        ax.text(0.0, -0.08, "Heuristic support, not a diagnosis or calibrated probability", transform=ax.transAxes, fontsize=9, color="#68727b")
+        ax.set_xlim(0, 6)
+        ax.set_ylim(-2.2, 2.2)
+        ax.axis("off")
+        fig.tight_layout()
+        out = BytesIO()
+        fig.savefig(out, format="png", dpi=180, bbox_inches="tight", facecolor=fig.get_facecolor())
+    finally:
+        plt.close(fig)
     return Response(
         content=out.getvalue(),
         media_type="image/png",

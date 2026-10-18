@@ -40,7 +40,11 @@ export async function api(
   const headers: Record<string, string> = {};
   if (method !== "GET") {
     headers["X-CSRF-Token"] = decodeURIComponent(csrf());
-    headers["Idempotency-Key"] = idempotencyKey || crypto.randomUUID();
+    headers["Idempotency-Key"] =
+      idempotencyKey ||
+      (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
   }
   if (body !== undefined && !(body instanceof FormData)) {
     headers["Content-Type"] = "application/json";
