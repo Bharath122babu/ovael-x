@@ -1,378 +1,306 @@
-import { usePrefersReducedMotion } from "./MotionPrimitives";
+import React, { useEffect, useMemo, useRef } from 'react';
 
-export type AuthFeatureKey = "sources" | "gaps" | "memory";
+export type AuthFeatureKey = 'sources' | 'gaps' | 'memory';
 
-/**
- * AuthVisualAccent: Layered isometric SVG synthesis graphic
- * representing causal knowledge networks, evidence nodes, and learning synthesis
- * utilizing the editorial geometry, disciplined lines, and OVAEL-X brand palette.
- */
-export function AuthVisualAccent({
-  className = "",
-  isLogin = true,
-  activeFeature = null,
-}: {
+export interface AuthVisualAccentProps {
+  mode?: 'signin' | 'register';
+  online?: boolean;
+  loading?: boolean;
+  hasError?: boolean;
   className?: string;
   isLogin?: boolean;
   activeFeature?: AuthFeatureKey | null;
-}) {
-  const prefersReduced = usePrefersReducedMotion();
+}
+
+interface GlyphNode {
+  id: string;
+  cx: number;
+  cy: number;
+  baseRadius: number;
+  baseColor: string;
+  isBeacon?: boolean;
+}
+
+export const AuthVisualAccent: React.FC<AuthVisualAccentProps> = ({
+  mode: propMode,
+  online = true,
+  loading = false,
+  hasError = false,
+  className = '',
+  isLogin,
+  activeFeature: _activeFeature,
+}) => {
+  const mode = propMode ?? (isLogin === false ? 'register' : 'signin');
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const glyphGroupRef = useRef<SVGGElement | null>(null);
+  const dotRefs = useRef<Array<SVGCircleElement | null>>([]);
+  const rafRef = useRef<number | null>(null);
+
+  // Handcrafted Nothing-inspired geometric glyph nodes
+  const nodes = useMemo<GlyphNode[]>(() => {
+    if (mode === 'signin') {
+      return [
+        // Center focal pair
+        { id: 'c1', cx: 160, cy: 102, baseRadius: 2.8, baseColor: '#111118' },
+        { id: 'c2', cx: 160, cy: 118, baseRadius: 2.8, baseColor: '#111118' },
+        // Inner axis accents
+        { id: 'i1', cx: 134, cy: 110, baseRadius: 1.8, baseColor: '#71717A' },
+        { id: 'i2', cx: 186, cy: 110, baseRadius: 1.8, baseColor: '#71717A' },
+        // Outer constellation (r ~74)
+        { id: 'o1', cx: 160, cy: 36, baseRadius: 3.2, baseColor: '#111118' },
+        // Signature Nothing crimson status beacon at upper right
+        { id: 'beacon', cx: 208, cy: 52, baseRadius: 3.4, baseColor: '#D71921', isBeacon: true },
+        { id: 'o3', cx: 234, cy: 110, baseRadius: 2.8, baseColor: '#111118' },
+        { id: 'o4', cx: 216, cy: 162, baseRadius: 2.0, baseColor: '#71717A' },
+        { id: 'o5', cx: 160, cy: 184, baseRadius: 3.0, baseColor: '#111118' },
+        { id: 'o6', cx: 104, cy: 162, baseRadius: 2.0, baseColor: '#71717A' },
+        { id: 'o7', cx: 86, cy: 110, baseRadius: 2.2, baseColor: '#A1A1AA' },
+        { id: 'o8', cx: 112, cy: 52, baseRadius: 2.8, baseColor: '#111118' },
+        // Quiet satellite datum
+        { id: 's1', cx: 246, cy: 78, baseRadius: 1.5, baseColor: '#D4D4D0' },
+      ];
+    }
+
+    // Register mode: Generative triad and shifted focal anchor
+    return [
+      // Central triad
+      { id: 'c1', cx: 160, cy: 98, baseRadius: 2.6, baseColor: '#111118' },
+      { id: 'c2', cx: 148, cy: 118, baseRadius: 2.6, baseColor: '#111118' },
+      { id: 'c3', cx: 172, cy: 118, baseRadius: 2.6, baseColor: '#111118' },
+      // Inner accents
+      { id: 'i1', cx: 126, cy: 110, baseRadius: 1.8, baseColor: '#71717A' },
+      { id: 'i2', cx: 194, cy: 110, baseRadius: 1.8, baseColor: '#71717A' },
+      // Outer constellation
+      { id: 'o1', cx: 160, cy: 36, baseRadius: 3.0, baseColor: '#111118' },
+      { id: 'o2', cx: 208, cy: 52, baseRadius: 2.8, baseColor: '#111118' },
+      { id: 'o3', cx: 234, cy: 110, baseRadius: 2.4, baseColor: '#71717A' },
+      { id: 'o4', cx: 216, cy: 162, baseRadius: 2.2, baseColor: '#A1A1AA' },
+      { id: 'o5', cx: 160, cy: 184, baseRadius: 3.2, baseColor: '#111118' },
+      { id: 'o6', cx: 104, cy: 162, baseRadius: 2.2, baseColor: '#A1A1AA' },
+      { id: 'o7', cx: 86, cy: 110, baseRadius: 2.4, baseColor: '#71717A' },
+      // Signature crimson beacon shifted to upper left crest
+      { id: 'beacon', cx: 112, cy: 52, baseRadius: 3.4, baseColor: '#D71921', isBeacon: true },
+      // Quiet satellite datum
+      { id: 's1', cx: 74, cy: 78, baseRadius: 1.5, baseColor: '#D4D4D0' },
+    ];
+  }, [mode]);
+
+  // Subtle pointer micro-response (<= 1.5px) and node proximity highlight
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const mediaReduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const mediaCoarse = window.matchMedia('(hover: none), (pointer: coarse)');
+    if (mediaReduced.matches || mediaCoarse.matches) return;
+
+    let pointerSvgX = -999;
+    let pointerSvgY = -999;
+    let normX = 0;
+    let normY = 0;
+    let currentX = 0;
+    let currentY = 0;
+    let active = false;
+
+    const renderFrame = () => {
+      // Gentle smoothing factor
+      currentX += (normX - currentX) * 0.1;
+      currentY += (normY - currentY) * 0.1;
+
+      if (glyphGroupRef.current) {
+        // Strict boundary: max 1.5px shift
+        const shiftX = currentX * 1.5;
+        const shiftY = currentY * 1.2;
+        glyphGroupRef.current.style.transform = `translate3d(${shiftX.toFixed(2)}px, ${shiftY.toFixed(2)}px, 0)`;
+      }
+
+      // Proximity highlighting on nodes
+      dotRefs.current.forEach((circleEl, idx) => {
+        if (!circleEl) return;
+        const node = nodes[idx];
+        if (!node) return;
+
+        if (!active) {
+          circleEl.setAttribute('r', String(node.baseRadius));
+          circleEl.setAttribute('fill', node.baseColor);
+          return;
+        }
+
+        const dist = Math.hypot(pointerSvgX - node.cx, pointerSvgY - node.cy);
+        const threshold = 48;
+
+        if (dist < threshold && !node.isBeacon) {
+          const intensity = 1 - dist / threshold;
+          const boostedR = node.baseRadius + intensity * 0.75;
+          circleEl.setAttribute('r', boostedR.toFixed(2));
+          if (node.baseColor !== '#111118') {
+            circleEl.setAttribute('fill', '#111118');
+          }
+        } else {
+          circleEl.setAttribute('r', String(node.baseRadius));
+          circleEl.setAttribute('fill', node.baseColor);
+        }
+      });
+
+      if (active || Math.abs(normX - currentX) > 0.002 || Math.abs(normY - currentY) > 0.002) {
+        rafRef.current = window.requestAnimationFrame(renderFrame);
+      } else {
+        rafRef.current = null;
+      }
+    };
+
+    const schedule = () => {
+      if (rafRef.current === null) {
+        rafRef.current = window.requestAnimationFrame(renderFrame);
+      }
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const rect = container.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      const relX = e.clientX - rect.left;
+      const relY = e.clientY - rect.top;
+
+      active = relX >= -20 && relX <= rect.width + 20 && relY >= -20 && relY <= rect.height + 20;
+      normX = Math.max(-1, Math.min(1, (relX / rect.width - 0.5) * 2));
+      normY = Math.max(-1, Math.min(1, (relY / rect.height - 0.5) * 2));
+
+      pointerSvgX = (relX / rect.width) * 320;
+      pointerSvgY = (relY / rect.height) * 220;
+
+      schedule();
+    };
+
+    const handlePointerLeave = () => {
+      active = false;
+      normX = 0;
+      normY = 0;
+      pointerSvgX = -999;
+      pointerSvgY = -999;
+      schedule();
+    };
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    container.addEventListener('pointerleave', handlePointerLeave);
+
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      container.removeEventListener('pointerleave', handlePointerLeave);
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+      }
+    };
+  }, [nodes]);
+
+  const statusLabel = hasError
+    ? 'FAULT'
+    : loading
+    ? 'SYNC'
+    : online
+    ? 'ONLINE'
+    : 'OFFLINE';
+
+  const statusDotClass = hasError
+    ? 'ovael-auth-canvas__status-dot--alert'
+    : online
+    ? 'ovael-auth-canvas__status-dot--online'
+    : 'ovael-auth-canvas__status-dot--offline';
 
   return (
-    <div
-      className={`auth-visual-accent ${prefersReduced ? "auth-visual-accent--reduced-motion" : ""} ${className}`}
+    <aside
+      ref={containerRef}
+      className={`ovael-auth-canvas ${className}`.trim()}
       aria-hidden="true"
-      style={{
-        width: "100%",
-        maxWidth: "520px",
-        margin: "0 auto",
-        display: "flex",
-        justifyContent: "center",
-      }}
+      data-testid="auth-visual-canvas"
     >
-      <svg
-        viewBox="0 0 460 260"
-        className="auth-knowledge-svg"
-        data-active-feature={activeFeature ?? "default"}
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        style={{
-          width: "100%",
-          height: "auto",
-          overflow: "visible",
-        }}
-      >
-        <defs>
-          {/* Soft ambient breathing light behind central lattice */}
-          <radialGradient id="authAmbientGlow" cx="50%" cy="45%" r="60%">
-            <stop offset="0%" stopColor="#354BFA" stopOpacity="0.18" />
-            <stop offset="35%" stopColor="#D2FDFF" stopOpacity="0.12" />
-            <stop offset="70%" stopColor="#5A9AAA" stopOpacity="0.05" />
-            <stop offset="100%" stopColor="#141820" stopOpacity="0" />
-          </radialGradient>
+      {/* Top Editorial Index & Live Status */}
+      <div className="ovael-auth-canvas__top">
+        <span className="ovael-auth-canvas__brand-index">OVAEL—X / STUDY SYSTEM</span>
+        <span className="ovael-auth-canvas__status">
+          <span className={`ovael-auth-canvas__status-dot ${statusDotClass}`} />
+          <span>{statusLabel}</span>
+        </span>
+      </div>
 
-          {/* Subtle gradient fills from brand palette */}
-          <linearGradient id="planeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#D2FDFF" stopOpacity="0.35" />
-            <stop offset="100%" stopColor="#5A9AAA" stopOpacity="0.12" />
-          </linearGradient>
-          <linearGradient id="cardGrad1" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.16" />
-            <stop offset="100%" stopColor="#B4DFE5" stopOpacity="0.06" />
-          </linearGradient>
-          <filter id="authShadowFilter" x="-15%" y="-15%" width="130%" height="130%">
-            <feDropShadow dx="0" dy="6" stdDeviation="10" floodColor="#11141B" floodOpacity="0.32" />
-          </filter>
-        </defs>
-
-        {/* Phase A — Ambient background illumination */}
-        <ellipse
-          cx="230"
-          cy="115"
-          rx="185"
-          ry="95"
-          fill="url(#authAmbientGlow)"
-          className="auth-accent-ambient auth-feature-muted auth-svg-phase-a"
-        />
-
-        {/* Phase A — Subtle ambient coordinate accents */}
-        <g className="auth-micro-drift-1 auth-feature-muted auth-svg-phase-a" opacity="0.6">
-          <rect x="88" y="42" width="5" height="5" transform="rotate(45 90.5 44.5)" stroke="#D2FDFF" strokeWidth="0.8" fill="none" />
-        </g>
-        <g className="auth-micro-drift-2 auth-feature-muted auth-svg-phase-a" opacity="0.5">
-          <rect x="368" y="148" width="4.5" height="4.5" transform="rotate(45 370.25 150.25)" stroke="#FBE8A6" strokeWidth="0.8" fill="none" />
-        </g>
-        <g className="auth-feature-muted auth-svg-phase-a" opacity="0.35">
-          <path d="M380 46 L380 54 M376 50 L384 50" stroke="#B4DFE5" strokeWidth="0.75" />
-          <path d="M76 116 L76 124 M72 120 L80 120" stroke="#B4DFE5" strokeWidth="0.75" />
-        </g>
-
-        {/* Phase A — Base Isometric Ground Plane */}
-        <path
-          d="M230 40 L410 120 L230 200 L50 120 Z"
-          fill="url(#planeGrad)"
-          stroke="#5A9AAA"
-          strokeWidth="1.2"
-          strokeDasharray="4 4"
-          className="auth-feature-muted auth-svg-phase-a"
-        />
-
-        {/* Phase A — Network Nodes Grid on Ground */}
-        <g className="auth-feature-muted auth-svg-phase-a" stroke="#B4DFE5" strokeOpacity="0.3" strokeWidth="1">
-          <line x1="140" y1="80" x2="320" y2="160" />
-          <line x1="320" y1="80" x2="140" y2="160" />
-          <line x1="230" y1="40" x2="230" y2="200" strokeDasharray="3 3" />
-        </g>
-
-        {/* Phase A — Primary Central Knowledge Plane (Card with subtle float) */}
-        <g filter="url(#authShadowFilter)" className="auth-accent-floating-card auth-feature-muted auth-svg-phase-a">
-          <path
-            d="M230 75 L360 135 L230 195 L100 135 Z"
-            fill="url(#cardGrad1)"
-            stroke="#B4DFE5"
-            strokeWidth="1.5"
-            strokeOpacity="0.65"
-          />
-        </g>
-
-        {/* Phase B — Core Synthesized Causal Edges (subtle breathing pulse) */}
-        <path
-          d="M170 125 L230 95 L290 125 L230 155 Z"
-          fill="#FBE8A6"
-          fillOpacity="0.22"
-          stroke="#FBE8A6"
-          strokeWidth="1.5"
-          className="auth-accent-core-pulse auth-feature-gap-target auth-svg-phase-b auth-svg-causal-diamond"
-        />
-        <text
-          x="230"
-          y="128"
-          textAnchor="middle"
-          fill="#FBE8A6"
-          fontSize="8.5"
-          fontWeight="700"
-          fontFamily="system-ui, -apple-system, sans-serif"
-          letterSpacing="0.06em"
-          className="auth-feature-gap-target auth-svg-phase-c"
-          pointerEvents="none"
+      {/* Signature Minimalist Glyph Graphic */}
+      <div className="ovael-auth-canvas__stage" data-testid="auth-dot-matrix-motif">
+        <svg
+          className="ovael-auth-canvas__svg"
+          viewBox="0 0 320 220"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
         >
-          CAUSAL GAPS
-        </text>
+          <g ref={glyphGroupRef} className="ovael-auth-canvas__glyph-group">
+            {/* Delicate architectural hairlines */}
+            <circle
+              cx="160"
+              cy="110"
+              r="74"
+              stroke="#E4E4E0"
+              strokeWidth="0.8"
+              strokeDasharray="3 7"
+              opacity="0.8"
+            />
+            <circle
+              cx="160"
+              cy="110"
+              r="44"
+              stroke="#EBEBEA"
+              strokeWidth="0.75"
+            />
+            {/* Subtle horizontal datum lines */}
+            <line
+              x1="58"
+              y1="110"
+              x2="74"
+              y2="110"
+              stroke="#D4D4D0"
+              strokeWidth="0.8"
+            />
+            <line
+              x1="246"
+              y1="110"
+              x2="262"
+              y2="110"
+              stroke="#D4D4D0"
+              strokeWidth="0.8"
+            />
+            {/* Top apex caliper tick */}
+            <line
+              x1="160"
+              y1="22"
+              x2="160"
+              y2="30"
+              stroke="#D4D4D0"
+              strokeWidth="0.8"
+            />
 
-        {/* Phase B / C — Vertical Data Beams / Evidence Pillars */}
-        {/* Node A (Left, Coral / Warm - High Alert/Focus) */}
-        <g className="auth-feature-node auth-feature-source-node auth-feature-gap-node auth-svg-phase-c auth-svg-node--sources">
-          <line
-            x1="145"
-            y1="120"
-            x2="145"
-            y2="65"
-            stroke="#EF493A"
-            strokeWidth="2"
-            strokeDasharray="3 2"
-            className="auth-svg-phase-b auth-svg-stem"
-          />
-          <circle cx="145" cy="65" r="7" fill="#EF493A" stroke="#FFFFFF" strokeWidth="2" />
-          <circle cx="145" cy="65" r="14" fill="#EF493A" fillOpacity="0.25" className="auth-node-aura">
-            {isLogin && !prefersReduced && (
-              <animate
-                attributeName="r"
-                values="11;17;11"
-                dur="3.2s"
-                repeatCount="indefinite"
+            {/* Asymmetrical Nothing-inspired constellation nodes */}
+            {nodes.map((node, index) => (
+              <circle
+                key={node.id}
+                ref={(el) => {
+                  dotRefs.current[index] = el;
+                }}
+                cx={node.cx}
+                cy={node.cy}
+                r={node.baseRadius}
+                fill={node.baseColor}
+                className={`ovael-auth-canvas__node ${node.isBeacon ? 'ovael-auth-canvas__node--beacon' : ''}`}
               />
-            )}
-          </circle>
-          <text
-            x="145"
-            y="48"
-            textAnchor="middle"
-            fill="#D2FDFF"
-            fontSize="8.5"
-            fontWeight="700"
-            fontFamily="system-ui, -apple-system, sans-serif"
-            letterSpacing="0.06em"
-            pointerEvents="none"
-          >
-            SOURCES
-          </text>
-        </g>
-
-        {/* Node B (Center Top, Brand Navy / Pale Cyan - Authority/Truth) */}
-        <g className="auth-feature-node auth-feature-source-node auth-feature-memory-node auth-svg-phase-c auth-svg-node--central">
-          <line
-            x1="230"
-            y1="95"
-            x2="230"
-            y2="30"
-            stroke="#D2FDFF"
-            strokeWidth="2"
-            className="auth-connection-line auth-svg-phase-b auth-svg-stem"
-          />
-          {/* Phase D — Central Vertical Energy Pulse */}
-          {isLogin && !prefersReduced && (
-            <circle r="2.5" fill="#D2FDFF" opacity="0.85" className="auth-traveling-pulse-stem auth-svg-phase-d">
-              <animateMotion
-                path="M230 190 L230 95 L230 30"
-                dur="3.8s"
-                repeatCount="indefinite"
-              />
-            </circle>
-          )}
-          <circle cx="230" cy="30" r="16" stroke="#FBE8A6" strokeWidth="1" strokeOpacity="0.25" strokeDasharray="3 3" className="auth-node-aura-b" />
-          <circle cx="230" cy="30" r="9" fill="#141820" stroke="#FBE8A6" strokeWidth="2.5" />
-          <circle cx="230" cy="30" r="4" fill="#FBE8A6" />
-        </g>
-
-        {/* Node C (Right, Soft Teal / Blue - Materials/Concepts) */}
-        <g className="auth-feature-node auth-feature-source-node auth-feature-memory-node auth-svg-phase-c auth-svg-node--memory">
-          <line
-            x1="315"
-            y1="120"
-            x2="315"
-            y2="70"
-            stroke="#5A9AAA"
-            strokeWidth="2"
-            strokeDasharray="3 2"
-            className="auth-svg-phase-b auth-svg-stem"
-          />
-          <circle cx="315" cy="70" r="7" fill="#5A9AAA" stroke="#141820" strokeWidth="2" />
-          <text
-            x="315"
-            y="52"
-            textAnchor="middle"
-            fill="#B4DFE5"
-            fontSize="8.5"
-            fontWeight="700"
-            fontFamily="system-ui, -apple-system, sans-serif"
-            letterSpacing="0.06em"
-            pointerEvents="none"
-          >
-            MEMORY
-          </text>
-        </g>
-
-        {/* Node D (Bottom Center, Pale Cyan - Grounded Inference) */}
-        <g className="auth-feature-node auth-feature-memory-node auth-svg-phase-c auth-svg-node--inference">
-          <line
-            x1="230"
-            y1="155"
-            x2="230"
-            y2="190"
-            stroke="#5A9AAA"
-            strokeWidth="1.5"
-            strokeDasharray="2 2"
-            className="auth-svg-phase-b auth-svg-stem"
-          />
-          <circle cx="230" cy="190" r="6" fill="#D2FDFF" stroke="#141820" strokeWidth="2" />
-        </g>
-
-        {/* Phase B — Horizontal Interconnects between floating nodes */}
-        {/* Upper Track: Smooth Curved Interconnect */}
-        <path
-          d="M145 65 Q 185 35 230 30 Q 275 35 315 70"
-          fill="none"
-          stroke="#D2FDFF"
-          strokeWidth="1.8"
-          strokeOpacity="0.85"
-          className="auth-feature-source-path auth-svg-phase-b auth-svg-path-upper"
-        />
-        {/* Phase D — Traveling Energy Packet along Upper Track */}
-        {isLogin && !prefersReduced && (
-          <g className="auth-traveling-packet auth-svg-phase-d">
-            <circle r="3" fill="#FBE8A6">
-              <animateMotion
-                path="M145 65 Q 185 35 230 30 Q 275 35 315 70"
-                dur="4.8s"
-                repeatCount="indefinite"
-              />
-            </circle>
-            <circle r="7" fill="#FBE8A6" fillOpacity="0.25">
-              <animateMotion
-                path="M145 65 Q 185 35 230 30 Q 275 35 315 70"
-                dur="4.8s"
-                repeatCount="indefinite"
-              />
-            </circle>
+            ))}
           </g>
-        )}
+        </svg>
+      </div>
 
-        {/* Phase B — Lower Track: Animated Causal Stream */}
-        <path
-          d="M145 65 Q 185 105 230 95 Q 275 105 315 70"
-          fill="none"
-          stroke="#EF493A"
-          strokeWidth="1.6"
-          strokeDasharray="4 3"
-          className="auth-accent-stream-line auth-feature-gap-path auth-svg-phase-b auth-svg-path-lower"
-        />
-        {/* Phase D — Traveling Packet along Lower Causal Stream */}
-        {isLogin && !prefersReduced && (
-          <g className="auth-traveling-packet auth-traveling-packet--lower auth-svg-phase-d">
-            <circle r="2.5" fill="#EF493A">
-              <animateMotion
-                path="M145 65 Q 185 105 230 95 Q 275 105 315 70"
-                dur="5.6s"
-                repeatCount="indefinite"
-              />
-            </circle>
-            <circle r="6" fill="#EF493A" fillOpacity="0.22">
-              <animateMotion
-                path="M145 65 Q 185 105 230 95 Q 275 105 315 70"
-                dur="5.6s"
-                repeatCount="indefinite"
-              />
-            </circle>
-          </g>
-        )}
-
-        {/* Selected-feature overlays: illustrative only, not live learner data. */}
-        <g className="auth-feature-overlay auth-feature-overlay--sources" pointerEvents="none">
-          <path
-            d="M145 65 Q 185 35 230 30 Q 275 35 315 70"
-            className="auth-feature-draw-path"
-            stroke="#D2FDFF"
-            strokeWidth="3"
-            strokeLinecap="round"
-            fill="none"
-          />
-          <circle className="auth-feature-halo" cx="145" cy="65" r="12" stroke="#D2FDFF" strokeWidth="1.4" fill="none" />
-          <circle className="auth-feature-halo" cx="230" cy="30" r="15" stroke="#D2FDFF" strokeWidth="1.4" fill="none" />
-          <circle className="auth-feature-halo" cx="315" cy="70" r="12" stroke="#D2FDFF" strokeWidth="1.4" fill="none" />
-        </g>
-
-        <g className="auth-feature-overlay auth-feature-overlay--gaps" pointerEvents="none">
-          <path
-            d="M145 65 Q 185 105 230 95 Q 275 105 315 70"
-            className="auth-feature-draw-path"
-            stroke="#FBE8A6"
-            strokeWidth="3"
-            strokeLinecap="round"
-            fill="none"
-          />
-          <path
-            d="M170 125 L230 95 L290 125 L230 155 Z"
-            className="auth-feature-gap-outline"
-            stroke="#FBE8A6"
-            strokeWidth="2.5"
-            strokeLinejoin="round"
-            fill="none"
-          />
-          <circle className="auth-feature-halo" cx="145" cy="65" r="13" stroke="#FBE8A6" strokeWidth="1.5" fill="none" />
-          <circle className="auth-feature-halo" cx="230" cy="95" r="10" stroke="#FBE8A6" strokeWidth="1.5" fill="none" />
-        </g>
-
-        <g className="auth-feature-overlay auth-feature-overlay--memory" pointerEvents="none">
-          <circle className="auth-feature-memory-ring" cx="230" cy="30" r="16" stroke="#D2FDFF" strokeWidth="1.2" strokeDasharray="3 3" fill="none" />
-          <circle className="auth-feature-memory-ring auth-feature-memory-ring--delay" cx="315" cy="70" r="12" stroke="#B4DFE5" strokeWidth="1.2" strokeDasharray="2 4" fill="none" />
-          <circle className="auth-feature-memory-ring auth-feature-memory-ring--delay-two" cx="230" cy="190" r="11" stroke="#D2FDFF" strokeWidth="1.2" strokeDasharray="2 4" fill="none" />
-          <path
-            d="M230 30 L315 70 L230 95 L230 190"
-            className="auth-feature-memory-link"
-            stroke="#B4DFE5"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            fill="none"
-          />
-        </g>
-
-        {/* Phase C — Decorative mini badges */}
-        <g transform="translate(280, 16)" className="auth-accent-badge-a auth-feature-muted auth-svg-phase-c auth-svg-badge">
-          <rect width="82" height="22" rx="11" fill="rgba(20, 24, 32, 0.9)" stroke="#5A9AAA" strokeWidth="1" filter="url(#authShadowFilter)" />
-          <circle cx="11" cy="11" r="3.5" fill="#D2FDFF" />
-          <text x="21" y="14.5" fill="#D2FDFF" fontSize="8.5" fontWeight="700" fontFamily="system-ui, -apple-system, sans-serif" letterSpacing="0.06em">
-            LOCAL-FIRST
-          </text>
-        </g>
-
-        <g transform="translate(75, 172)" className="auth-accent-badge-b auth-feature-muted auth-svg-phase-c auth-svg-badge">
-          <rect width="90" height="22" rx="11" fill="rgba(20, 24, 32, 0.9)" stroke="#FBE8A6" strokeWidth="1" filter="url(#authShadowFilter)" />
-          <circle cx="11" cy="11" r="3.5" fill="#EF493A" />
-          <text x="21" y="14.5" fill="#FBE8A6" fontSize="8.5" fontWeight="700" fontFamily="system-ui, -apple-system, sans-serif" letterSpacing="0.06em">
-            EVIDENCE-LED
-          </text>
-        </g>
-      </svg>
-    </div>
+      {/* Clean Editorial Statement */}
+      <div className="ovael-auth-canvas__editorial">
+        <h2 className="ovael-auth-canvas__quote">Think clearly.</h2>
+        <p className="ovael-auth-canvas__subquote">Learn beyond the obvious.</p>
+      </div>
+    </aside>
   );
-}
+};
+
+export default AuthVisualAccent;

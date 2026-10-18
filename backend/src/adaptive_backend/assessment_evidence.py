@@ -156,7 +156,7 @@ class AssessmentEvidenceEngine:
                 expected = float(key)
                 tolerance = float(item.get("absolute_tolerance", max(1e-6, abs(expected)*1e-4)))
                 relative = float(item.get("relative_tolerance", 1e-4))
-                if not all(math.isfinite(v) for v in (expected, tolerance, relative)) or tolerance < 0 or relative < 0:
+                if not all(math.isfinite(v) for v in (val, expected, tolerance, relative)) or tolerance < 0 or relative < 0:
                     return review("Numeric answer key or tolerance is invalid")
                 return graded(1. if math.isclose(val, expected, rel_tol=relative, abs_tol=tolerance) else 0.)
             except (ValueError, TypeError):

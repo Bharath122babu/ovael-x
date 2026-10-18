@@ -383,7 +383,7 @@ class AdaptiveEngine:
         return max(0.0, min(1.0, b / 6.0 + 0.5))
 
     def _target_difficulty_from_theta(self, theta: float) -> float:
-        p = self.policy.target_success
+        p = max(1e-4, min(1.0 - 1e-4, self.policy.target_success))
         # For 1PL, P(correct)=sigmoid(theta-b). Solve for b at desired p.
         logit = math.log(p / (1.0 - p))
         return self._b_to_difficulty(theta - logit / 1.702)
