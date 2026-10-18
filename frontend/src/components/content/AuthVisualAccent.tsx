@@ -12,24 +12,14 @@ export interface AuthVisualAccentProps {
   activeFeature?: AuthFeatureKey | null;
 }
 
-interface MatrixDot {
-  key: string;
-  row: number;
-  col: number;
+interface GlyphNode {
+  id: string;
   cx: number;
   cy: number;
-  tier: 'primary' | 'secondary' | 'ambient' | 'beacon';
   baseRadius: number;
   baseColor: string;
+  isBeacon?: boolean;
 }
-
-const GRID_COLS = 19;
-const GRID_ROWS = 13;
-const CELL_PITCH = 18;
-const START_X = 38;
-const START_Y = 28;
-const CENTER_COL = 9;
-const CENTER_ROW = 6;
 
 export const AuthVisualAccent: React.FC<AuthVisualAccentProps> = ({
   mode: propMode,
@@ -42,91 +32,60 @@ export const AuthVisualAccent: React.FC<AuthVisualAccentProps> = ({
 }) => {
   const mode = propMode ?? (isLogin === false ? 'register' : 'signin');
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const glyphGroupRef = useRef<SVGGElement | null>(null);
   const dotRefs = useRef<Array<SVGCircleElement | null>>([]);
-  const dialRef = useRef<SVGGElement | null>(null);
   const rafRef = useRef<number | null>(null);
 
-  // Build deterministic Nothing-style geometric dot-matrix pattern
-  const dots = useMemo<MatrixDot[]>(() => {
-    const items: MatrixDot[] = [];
-
-    for (let r = 0; r < GRID_ROWS; r++) {
-      for (let c = 0; c < GRID_COLS; c++) {
-        const dx = c - CENTER_COL;
-        const dy = r - CENTER_ROW;
-        const dist = Math.hypot(dx, dy);
-        const absDx = Math.abs(dx);
-        const absDy = Math.abs(dy);
-
-        let tier: MatrixDot['tier'] = 'ambient';
-
-        // Single iconic Nothing crimson status beacon at top-right orbital index
-        if (r === 2 && c === 13) {
-          tier = 'beacon';
-        } else if (mode === 'signin') {
-          const onOuterGlyphRing =
-            dist >= 4.2 &&
-            dist <= 5.25 &&
-            !(absDx === 3 && absDy === 3) &&
-            !(r === CENTER_ROW && absDx > 4);
-          const onInnerCore = dist <= 1.45;
-          const onMidRing =
-            (dist >= 2.65 && dist <= 3.25 && (absDx === 0 || absDy === 0 || absDx === absDy)) ||
-            (r === CENTER_ROW && absDx === 7) ||
-            (c === CENTER_COL && absDy === 5);
-
-          if (onOuterGlyphRing || onInnerCore) {
-            tier = 'primary';
-          } else if (onMidRing) {
-            tier = 'secondary';
-          }
-        } else {
-          const onOuterDiamond = absDx + absDy === 6 || absDx + absDy === 7;
-          const onCrossAxis = (absDx === 0 && absDy <= 4) || (absDy === 0 && absDx <= 6);
-          const onCornerCluster = absDx === 5 && absDy === 3;
-
-          if ((onOuterDiamond && absDx <= 5 && absDy <= 5) || dist <= 1.1) {
-            tier = 'primary';
-          } else if (onCrossAxis || onCornerCluster) {
-            tier = 'secondary';
-          }
-        }
-
-        const baseRadius =
-          tier === 'beacon'
-            ? 3.4
-            : tier === 'primary'
-            ? 3.1
-            : tier === 'secondary'
-            ? 2.1
-            : 1.15;
-
-        const baseColor =
-          tier === 'beacon'
-            ? '#D71921'
-            : tier === 'primary'
-            ? '#111111'
-            : tier === 'secondary'
-            ? '#71717A'
-            : '#D4D4D0';
-
-        items.push({
-          key: `${r}-${c}`,
-          row: r,
-          col: c,
-          cx: START_X + c * CELL_PITCH,
-          cy: START_Y + r * CELL_PITCH,
-          tier,
-          baseRadius,
-          baseColor,
-        });
-      }
+  // Handcrafted Nothing-inspired geometric glyph nodes
+  const nodes = useMemo<GlyphNode[]>(() => {
+    if (mode === 'signin') {
+      return [
+        // Center focal pair
+        { id: 'c1', cx: 160, cy: 102, baseRadius: 2.8, baseColor: '#111118' },
+        { id: 'c2', cx: 160, cy: 118, baseRadius: 2.8, baseColor: '#111118' },
+        // Inner axis accents
+        { id: 'i1', cx: 134, cy: 110, baseRadius: 1.8, baseColor: '#71717A' },
+        { id: 'i2', cx: 186, cy: 110, baseRadius: 1.8, baseColor: '#71717A' },
+        // Outer constellation (r ~74)
+        { id: 'o1', cx: 160, cy: 36, baseRadius: 3.2, baseColor: '#111118' },
+        // Signature Nothing crimson status beacon at upper right
+        { id: 'beacon', cx: 208, cy: 52, baseRadius: 3.4, baseColor: '#D71921', isBeacon: true },
+        { id: 'o3', cx: 234, cy: 110, baseRadius: 2.8, baseColor: '#111118' },
+        { id: 'o4', cx: 216, cy: 162, baseRadius: 2.0, baseColor: '#71717A' },
+        { id: 'o5', cx: 160, cy: 184, baseRadius: 3.0, baseColor: '#111118' },
+        { id: 'o6', cx: 104, cy: 162, baseRadius: 2.0, baseColor: '#71717A' },
+        { id: 'o7', cx: 86, cy: 110, baseRadius: 2.2, baseColor: '#A1A1AA' },
+        { id: 'o8', cx: 112, cy: 52, baseRadius: 2.8, baseColor: '#111118' },
+        // Quiet satellite datum
+        { id: 's1', cx: 246, cy: 78, baseRadius: 1.5, baseColor: '#D4D4D0' },
+      ];
     }
 
-    return items;
+    // Register mode: Generative triad and shifted focal anchor
+    return [
+      // Central triad
+      { id: 'c1', cx: 160, cy: 98, baseRadius: 2.6, baseColor: '#111118' },
+      { id: 'c2', cx: 148, cy: 118, baseRadius: 2.6, baseColor: '#111118' },
+      { id: 'c3', cx: 172, cy: 118, baseRadius: 2.6, baseColor: '#111118' },
+      // Inner accents
+      { id: 'i1', cx: 126, cy: 110, baseRadius: 1.8, baseColor: '#71717A' },
+      { id: 'i2', cx: 194, cy: 110, baseRadius: 1.8, baseColor: '#71717A' },
+      // Outer constellation
+      { id: 'o1', cx: 160, cy: 36, baseRadius: 3.0, baseColor: '#111118' },
+      { id: 'o2', cx: 208, cy: 52, baseRadius: 2.8, baseColor: '#111118' },
+      { id: 'o3', cx: 234, cy: 110, baseRadius: 2.4, baseColor: '#71717A' },
+      { id: 'o4', cx: 216, cy: 162, baseRadius: 2.2, baseColor: '#A1A1AA' },
+      { id: 'o5', cx: 160, cy: 184, baseRadius: 3.2, baseColor: '#111118' },
+      { id: 'o6', cx: 104, cy: 162, baseRadius: 2.2, baseColor: '#A1A1AA' },
+      { id: 'o7', cx: 86, cy: 110, baseRadius: 2.4, baseColor: '#71717A' },
+      // Signature crimson beacon shifted to upper left crest
+      { id: 'beacon', cx: 112, cy: 52, baseRadius: 3.4, baseColor: '#D71921', isBeacon: true },
+      // Quiet satellite datum
+      { id: 's1', cx: 74, cy: 78, baseRadius: 1.5, baseColor: '#D4D4D0' },
+    ];
   }, [mode]);
 
-  // Interactive pointer proximity field on the dot matrix
+  // Subtle pointer micro-response (<= 1.5px) and node proximity highlight
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -144,45 +103,46 @@ export const AuthVisualAccent: React.FC<AuthVisualAccentProps> = ({
     let active = false;
 
     const renderFrame = () => {
-      currentX += (normX - currentX) * 0.14;
-      currentY += (normY - currentY) * 0.14;
+      // Gentle smoothing factor
+      currentX += (normX - currentX) * 0.1;
+      currentY += (normY - currentY) * 0.1;
 
-      if (dialRef.current) {
-        const shiftX = currentX * 4.5;
-        const shiftY = currentY * 4.5;
-        dialRef.current.style.transform = `translate3d(${shiftX.toFixed(2)}px, ${shiftY.toFixed(2)}px, 0)`;
+      if (glyphGroupRef.current) {
+        // Strict boundary: max 1.5px shift
+        const shiftX = currentX * 1.5;
+        const shiftY = currentY * 1.2;
+        glyphGroupRef.current.style.transform = `translate3d(${shiftX.toFixed(2)}px, ${shiftY.toFixed(2)}px, 0)`;
       }
 
+      // Proximity highlighting on nodes
       dotRefs.current.forEach((circleEl, idx) => {
         if (!circleEl) return;
-        const dot = dots[idx];
-        if (!dot) return;
+        const node = nodes[idx];
+        if (!node) return;
 
         if (!active) {
-          circleEl.setAttribute('r', String(dot.baseRadius));
-          circleEl.setAttribute('fill', dot.baseColor);
+          circleEl.setAttribute('r', String(node.baseRadius));
+          circleEl.setAttribute('fill', node.baseColor);
           return;
         }
 
-        const dist = Math.hypot(pointerSvgX - dot.cx, pointerSvgY - dot.cy);
-        const radiusThreshold = 76;
+        const dist = Math.hypot(pointerSvgX - node.cx, pointerSvgY - node.cy);
+        const threshold = 48;
 
-        if (dist < radiusThreshold && dot.tier !== 'beacon') {
-          const intensity = 1 - dist / radiusThreshold;
-          const boostedR = dot.baseRadius + intensity * 1.65;
+        if (dist < threshold && !node.isBeacon) {
+          const intensity = 1 - dist / threshold;
+          const boostedR = node.baseRadius + intensity * 0.75;
           circleEl.setAttribute('r', boostedR.toFixed(2));
-          if (intensity > 0.45) {
-            circleEl.setAttribute('fill', '#111111');
-          } else if (dot.tier === 'ambient') {
-            circleEl.setAttribute('fill', '#71717A');
+          if (node.baseColor !== '#111118') {
+            circleEl.setAttribute('fill', '#111118');
           }
         } else {
-          circleEl.setAttribute('r', String(dot.baseRadius));
-          circleEl.setAttribute('fill', dot.baseColor);
+          circleEl.setAttribute('r', String(node.baseRadius));
+          circleEl.setAttribute('fill', node.baseColor);
         }
       });
 
-      if (active || Math.abs(normX - currentX) > 0.003 || Math.abs(normY - currentY) > 0.003) {
+      if (active || Math.abs(normX - currentX) > 0.002 || Math.abs(normY - currentY) > 0.002) {
         rafRef.current = window.requestAnimationFrame(renderFrame);
       } else {
         rafRef.current = null;
@@ -202,12 +162,12 @@ export const AuthVisualAccent: React.FC<AuthVisualAccentProps> = ({
       const relX = e.clientX - rect.left;
       const relY = e.clientY - rect.top;
 
-      active = relX >= -40 && relX <= rect.width + 40 && relY >= -40 && relY <= rect.height + 40;
+      active = relX >= -20 && relX <= rect.width + 20 && relY >= -20 && relY <= rect.height + 20;
       normX = Math.max(-1, Math.min(1, (relX / rect.width - 0.5) * 2));
       normY = Math.max(-1, Math.min(1, (relY / rect.height - 0.5) * 2));
 
-      pointerSvgX = (relX / rect.width) * 400;
-      pointerSvgY = (relY / rect.height) * 272;
+      pointerSvgX = (relX / rect.width) * 320;
+      pointerSvgY = (relY / rect.height) * 220;
 
       schedule();
     };
@@ -231,7 +191,7 @@ export const AuthVisualAccent: React.FC<AuthVisualAccentProps> = ({
         window.cancelAnimationFrame(rafRef.current);
       }
     };
-  }, [dots]);
+  }, [nodes]);
 
   const statusLabel = hasError
     ? 'FAULT'
@@ -241,6 +201,12 @@ export const AuthVisualAccent: React.FC<AuthVisualAccentProps> = ({
     ? 'ONLINE'
     : 'OFFLINE';
 
+  const statusDotClass = hasError
+    ? 'ovael-auth-canvas__status-dot--alert'
+    : online
+    ? 'ovael-auth-canvas__status-dot--online'
+    : 'ovael-auth-canvas__status-dot--offline';
+
   return (
     <aside
       ref={containerRef}
@@ -248,126 +214,90 @@ export const AuthVisualAccent: React.FC<AuthVisualAccentProps> = ({
       aria-hidden="true"
       data-testid="auth-visual-canvas"
     >
-      {/* Top Industrial Spec Strip */}
-      <div className="ovael-auth-canvas__topbar">
-        <div className="ovael-auth-canvas__topbar-left">
-          <span className="ovael-auth-canvas__mini-grid" />
-          <span>OVAEL-X // MATRIX.01</span>
-        </div>
-        <div className="ovael-auth-canvas__topbar-right">
-          <span>SYS.IR</span>
-          <span
-            className={`ovael-auth-canvas__beacon ${
-              hasError || !online ? 'ovael-auth-canvas__beacon--alert' : ''
-            }`}
-          />
-        </div>
+      {/* Top Editorial Index & Live Status */}
+      <div className="ovael-auth-canvas__top">
+        <span className="ovael-auth-canvas__brand-index">OVAEL—X / STUDY SYSTEM</span>
+        <span className="ovael-auth-canvas__status">
+          <span className={`ovael-auth-canvas__status-dot ${statusDotClass}`} />
+          <span>{statusLabel}</span>
+        </span>
       </div>
 
-      {/* Center Dot-Matrix Glyph Stage */}
-      <div className="ovael-auth-canvas__matrix-stage">
-        {/* Corner Fiducial Crosshairs */}
-        <span className="ovael-auth-canvas__fiducial ovael-auth-canvas__fiducial--tl">+</span>
-        <span className="ovael-auth-canvas__fiducial ovael-auth-canvas__fiducial--tr">+</span>
-        <span className="ovael-auth-canvas__fiducial ovael-auth-canvas__fiducial--bl">+</span>
-        <span className="ovael-auth-canvas__fiducial ovael-auth-canvas__fiducial--br">+</span>
-
+      {/* Signature Minimalist Glyph Graphic */}
+      <div className="ovael-auth-canvas__stage" data-testid="auth-dot-matrix-motif">
         <svg
           className="ovael-auth-canvas__svg"
-          viewBox="0 0 400 272"
+          viewBox="0 0 320 220"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
         >
-          {/* Subtle technical dial overlay */}
-          <g ref={dialRef} className="ovael-auth-canvas__dial">
+          <g ref={glyphGroupRef} className="ovael-auth-canvas__glyph-group">
+            {/* Delicate architectural hairlines */}
             <circle
-              cx={START_X + CENTER_COL * CELL_PITCH}
-              cy={START_Y + CENTER_ROW * CELL_PITCH}
-              r="98"
-              stroke="#D6D6D2"
-              strokeWidth="0.75"
-              strokeDasharray="2 6"
-            />
-            <circle
-              cx={START_X + CENTER_COL * CELL_PITCH}
-              cy={START_Y + CENTER_ROW * CELL_PITCH}
-              r="62"
+              cx="160"
+              cy="110"
+              r="74"
               stroke="#E4E4E0"
+              strokeWidth="0.8"
+              strokeDasharray="3 7"
+              opacity="0.8"
+            />
+            <circle
+              cx="160"
+              cy="110"
+              r="44"
+              stroke="#EBEBEA"
               strokeWidth="0.75"
             />
+            {/* Subtle horizontal datum lines */}
             <line
-              x1={START_X + CENTER_COL * CELL_PITCH - 114}
-              y1={START_Y + CENTER_ROW * CELL_PITCH}
-              x2={START_X + CENTER_COL * CELL_PITCH - 92}
-              y2={START_Y + CENTER_ROW * CELL_PITCH}
-              stroke="#858585"
-              strokeWidth="1"
+              x1="58"
+              y1="110"
+              x2="74"
+              y2="110"
+              stroke="#D4D4D0"
+              strokeWidth="0.8"
             />
             <line
-              x1={START_X + CENTER_COL * CELL_PITCH + 92}
-              y1={START_Y + CENTER_ROW * CELL_PITCH}
-              x2={START_X + CENTER_COL * CELL_PITCH + 114}
-              y2={START_Y + CENTER_ROW * CELL_PITCH}
-              stroke="#858585"
-              strokeWidth="1"
+              x1="246"
+              y1="110"
+              x2="262"
+              y2="110"
+              stroke="#D4D4D0"
+              strokeWidth="0.8"
             />
-          </g>
+            {/* Top apex caliper tick */}
+            <line
+              x1="160"
+              y1="22"
+              x2="160"
+              y2="30"
+              stroke="#D4D4D0"
+              strokeWidth="0.8"
+            />
 
-          {/* 19x13 Precision Monochromatic Dot Matrix */}
-          <g className="ovael-auth-canvas__dots">
-            {dots.map((dot, index) => (
+            {/* Asymmetrical Nothing-inspired constellation nodes */}
+            {nodes.map((node, index) => (
               <circle
-                key={dot.key}
+                key={node.id}
                 ref={(el) => {
                   dotRefs.current[index] = el;
                 }}
-                cx={dot.cx}
-                cy={dot.cy}
-                r={dot.baseRadius}
-                fill={dot.baseColor}
-                className={`ovael-auth-canvas__dot ovael-auth-canvas__dot--${dot.tier}`}
+                cx={node.cx}
+                cy={node.cy}
+                r={node.baseRadius}
+                fill={node.baseColor}
+                className={`ovael-auth-canvas__node ${node.isBeacon ? 'ovael-auth-canvas__node--beacon' : ''}`}
               />
             ))}
           </g>
         </svg>
-
-        <div className="ovael-auth-canvas__stage-footer">
-          <span>ORTHO: 19×13</span>
-          <span>{mode === 'signin' ? 'GLYPH // 01' : 'GLYPH // 02'}</span>
-        </div>
       </div>
 
-      {/* Clean Single-Line Telemetry Ticker (Replaces Bento Grid) */}
-      <div className="ovael-auth-canvas-ticker" data-testid="auth-dot-matrix-motif">
-        <div className="ovael-auth-canvas-ticker__item">
-          <span className="ovael-auth-canvas-ticker__label">STATUS</span>
-          <span className="ovael-auth-canvas-ticker__val">
-            <span
-              className={`ovael-auth-canvas-ticker__pulse ${
-                hasError
-                  ? 'ovael-auth-canvas-ticker__pulse--err'
-                  : 'ovael-auth-canvas-ticker__pulse--ok'
-              }`}
-            />
-            {statusLabel}
-          </span>
-        </div>
-
-        <div className="ovael-auth-canvas-ticker__divider" />
-
-        <div className="ovael-auth-canvas-ticker__item">
-          <span className="ovael-auth-canvas-ticker__label">CHANNEL</span>
-          <span className="ovael-auth-canvas-ticker__val">
-            {mode === 'signin' ? '01 // SIGN_IN' : '02 // REGISTER'}
-          </span>
-        </div>
-
-        <div className="ovael-auth-canvas-ticker__divider" />
-
-        <div className="ovael-auth-canvas-ticker__item">
-          <span className="ovael-auth-canvas-ticker__label">ENGINE</span>
-          <span className="ovael-auth-canvas-ticker__val">V5.IR</span>
-        </div>
+      {/* Clean Editorial Statement */}
+      <div className="ovael-auth-canvas__editorial">
+        <h2 className="ovael-auth-canvas__quote">Think clearly.</h2>
+        <p className="ovael-auth-canvas__subquote">Learn beyond the obvious.</p>
       </div>
     </aside>
   );
