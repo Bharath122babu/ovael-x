@@ -27,6 +27,7 @@ from .io_runtime import ModalityRuntime
 from .ir import TeachingPlanIR
 from .schemas import DiagnosisResult, EvidenceEvent, ResponseBehavior, TutorRequest, TutorResponse
 from .subjects import CodeReviewService
+from .subjects.dsa import learner_safe_test_summary
 
 
 def _difficulty_or(value: Any, default: float) -> float:
@@ -1376,12 +1377,19 @@ class TeachingService:
                     "score": r["score"],
                     "evidence_strength": r["evidence_strength"],
                     "mistake_type": r["mistake_type"],
-                    "metadata": self.db.loads(r["metadata_json"], {}),
+                    "metadata": self._client_event_metadata(self.db.loads(r["metadata_json"], {})),
                 } for r in event_rows
             ],
             "merge_semantics": "deduplicate_by_event_id_then_replay_in_timestamp_order",
             "generated_at": _now(),
         }
+
+    @staticmethod
+    def _client_event_metadata(metadata: Any) -> Any:
+        """Stored events may predate result sanitising; never echo hidden test data."""
+        if isinstance(metadata, dict) and "test_summary" in metadata:
+            metadata = {**metadata, "test_summary": learner_safe_test_summary(metadata["test_summary"])}
+        return metadata
 
     def set_personalization(self, user_id: str, enabled: bool) -> None:
         # Privacy changes share the evidence write boundary and invalidate any

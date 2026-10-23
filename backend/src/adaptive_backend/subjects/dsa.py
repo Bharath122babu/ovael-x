@@ -26,6 +26,38 @@ logger = logging.getLogger(__name__)
 _MAX_HARNESS_STDOUT = 4_000_000
 
 
+_FAILURE_KINDS = {"wrong_answer", "exception", "unserializable"}
+
+
+def learner_safe_test_summary(summary: Any) -> dict[str, Any]:
+    """Reduce a runner result to what a learner may see.
+
+    Hidden test inputs, expected values, actual values, stdout and tracebacks are
+    dropped; only the outcome and which case (and kind of failure) went wrong stay.
+    """
+    if not isinstance(summary, dict):
+        return {}
+    safe: dict[str, Any] = {k: summary[k] for k in ("status", "passed", "failed", "reason") if k in summary}
+    if "error" in summary:
+        safe["error"] = str(summary["error"])[:200]
+    failures = summary.get("failures")
+    if isinstance(failures, list):
+        cleaned = []
+        for position, item in enumerate(failures[:100]):
+            if not isinstance(item, dict):
+                continue
+            index = item.get("index")
+            label = item.get("class")
+            kind = item.get("kind")
+            cleaned.append({
+                "index": index if type(index) is int else position,
+                "class": None if label is None else str(label)[:64],
+                "kind": kind if kind in _FAILURE_KINDS else "wrong_answer",
+            })
+        safe["failures"] = cleaned
+    return safe
+
+
 def _json_equal(actual: Any, expected: Any) -> bool:
     """Strict JSON equality: bool is never an int, int and float compare numerically."""
     if isinstance(actual, bool) or isinstance(expected, bool):
@@ -301,9 +333,9 @@ class CodeReviewService:
 
     def _run_tests(self, code: str, tests: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         if self.settings.external_sandbox_url:
-            return self._run_external(code, tests), True
+            return learner_safe_test_summary(self._run_external(code, tests)), True
         if self.settings.allow_local_code_execution:
-            return self._run_local_restricted(code, tests), True
+            return learner_safe_test_summary(self._run_local_restricted(code, tests)), True
         return {
             "status": "execution_disabled",
             "reason": (
