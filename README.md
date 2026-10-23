@@ -452,7 +452,7 @@ A course owner can ask OVAEL to propose a concept graph from uploaded material. 
 - **Browsers.** Use HttpOnly session cookies plus a double-submit CSRF token for any request that changes data. Command-line and API clients may use bearer tokens instead.
 - **Rate limits.** Sign-in: 8 attempts per 15 minutes. Account recovery: 6 attempts per 30 minutes.
 - **Teacher accounts.** Require an administrator-issued invite code unless self-registration is explicitly enabled.
-- **Other protections.** Trusted-host checking, optional CORS allow-listing, and security headers on every response. The legacy non-`/v1` API requires an API key or a loopback connection.
+- **Other protections.** Trusted-host checking, optional CORS allow-listing, and security headers on every response. The legacy non-`/v1` API is disabled by default (`ADAPTIVE_ENABLE_LEGACY_API`); when enabled it always requires an API key, regardless of where the request comes from or whether debug mode is on, and it refuses identifiers that belong to `/v1` accounts.
 
 ### Memory modes
 
@@ -626,7 +626,7 @@ Configuration is read from environment variables in `backend/src/adaptive_backen
 
 ## API overview
 
-The `/v1` API is the application interface. FastAPI also serves interactive documentation at `/docs`, which follows the same access rule as the legacy API: loopback only, unless an API key is configured.
+The `/v1` API is the application interface. FastAPI serves interactive documentation at `/docs` only in debug mode or when a legacy API key is configured; with a key configured the documentation requires that key.
 
 | Area | Endpoints |
 | --- | --- |
@@ -644,7 +644,7 @@ The `/v1` API is the application interface. FastAPI also serves interactive docu
 | MCP connections | `GET`/`POST /v1/connections/mcp`, `DELETE /v1/connections/mcp/{id}`, `POST /v1/connections/servers/query`, `POST /v1/mcp/context-relay`, `GET /v1/mcp/external-inbox`, `POST /v1/mcp/external-inbox/{id}`, `POST /v1/mcp/handoff/{token}`, and the `/mcp/` transport |
 | Voice | `POST /v1/voice/calls`, `PATCH /v1/voice/calls/{id}/speed`, `POST /v1/voice/calls/{id}/turn`, `POST /v1/voice/calls/{id}/end` |
 
-A legacy compatibility API (for example `/sessions`, `/events`, `/tutor`, `/subjects/packs`, `/ocr`) remains in `app.py`. It is protected by an API key or loopback-only access, and its tutoring route enters the same decision kernel.
+A legacy compatibility API (for example `/sessions`, `/events`, `/tutor`, `/subjects/packs`, `/ocr`) remains in `app.py`. It is off unless `ADAPTIVE_ENABLE_LEGACY_API=true`, requires `ADAPTIVE_API_KEY` or `ADAPTIVE_ADMIN_API_KEY`, and curriculum mutation requires the admin key. Its tutoring route enters the same decision kernel.
 
 ---
 

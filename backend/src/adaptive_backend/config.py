@@ -68,7 +68,10 @@ class Settings:
     # Access control is optional only for a loopback-only local deployment.
     api_key: str | None = None
     admin_api_key: str | None = None
+    # Deprecated no-op: remote access to the legacy API is never granted without a key.
     allow_remote_without_api_key: bool = False
+    # The non-/v1 compatibility API is off unless explicitly enabled, and always needs a key.
+    enable_legacy_api: bool = False
     seed_demo_domains: bool = True
     # OVAEL application configuration. Cloud/model secrets remain runtime-only.
     auth_required: bool = False
@@ -182,6 +185,7 @@ class Settings:
             api_key=os.getenv("ADAPTIVE_API_KEY") or None,
             admin_api_key=os.getenv("ADAPTIVE_ADMIN_API_KEY") or None,
             allow_remote_without_api_key=_bool("ADAPTIVE_ALLOW_REMOTE_WITHOUT_API_KEY", False),
+            enable_legacy_api=_bool("ADAPTIVE_ENABLE_LEGACY_API", False),
             seed_demo_domains=_bool("ADAPTIVE_SEED_DEMO_DOMAINS", True),
             auth_required=_bool("OVAEL_AUTH_REQUIRED", False),
             auth_secret=os.getenv("OVAEL_AUTH_SECRET") or None,

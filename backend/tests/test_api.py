@@ -3,11 +3,12 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from adaptive_backend.app import create_app
+from legacy_helpers import LEGACY_HEADERS, legacy_settings
 
 
 def test_backend_only_api_flow(settings):
-    app = create_app(settings)
-    with TestClient(app) as client:
+    app = create_app(legacy_settings(settings))
+    with TestClient(app, headers=LEGACY_HEADERS) as client:
         health = client.get("/health")
         assert health.status_code == 200
         assert health.json()["status"] == "ok"
@@ -53,8 +54,8 @@ def test_backend_only_api_flow(settings):
 
 
 def test_data_driven_subject_pack_registration(settings):
-    app = create_app(settings)
-    with TestClient(app) as client:
+    app = create_app(legacy_settings(settings))
+    with TestClient(app, headers=LEGACY_HEADERS) as client:
         payload = {
             "subject_id": "MATH",
             "name": "Mathematics",

@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from adaptive_backend.adaptive import AdaptiveEngine
 from adaptive_backend.app import create_app
+from legacy_helpers import LEGACY_HEADERS, legacy_settings
 from adaptive_backend.schemas import EvidenceEvent, KnowledgeChunkIn, SubjectPackIn, TheoryAnswerRequest
 from adaptive_backend.subjects import TheoryService
 from adaptive_backend.models import ModelGateway
@@ -89,8 +90,8 @@ def test_delete_all_preserves_privacy_choice_and_removes_adaptive(core, settings
 
 
 def test_subject_pack_cannot_hijack_existing_concept(settings):
-    app = create_app(settings)
-    with TestClient(app) as client:
+    app = create_app(legacy_settings(settings))
+    with TestClient(app, headers=LEGACY_HEADERS) as client:
         response = client.post("/subjects/packs", json={
             "subject_id": "MATH", "name": "Math",
             "concepts": [{"concept_id": "binary_search", "name": "Hijack"}],
@@ -148,8 +149,8 @@ def test_short_answer_list_key_is_not_nested(core, settings):
 
 
 def test_code_syntax_error_does_not_lower_algorithm_mastery(settings):
-    app = create_app(settings)
-    with TestClient(app) as client:
+    app = create_app(legacy_settings(settings))
+    with TestClient(app, headers=LEGACY_HEADERS) as client:
         s = client.post("/sessions", json={"user_id":"syntax","subject_id":"DSA","source":"text"}).json()
         r = client.post("/code/analyze", json={
             "session_id": s["session_id"], "user_id":"syntax", "subject_id":"DSA",
@@ -192,8 +193,8 @@ def test_fts_fallback_still_retrieves(core):
 
 def test_local_code_harness_ignores_student_stdout(settings):
     enabled = replace(settings, allow_local_code_execution=True)
-    app = create_app(enabled)
-    with TestClient(app) as client:
+    app = create_app(legacy_settings(enabled))
+    with TestClient(app, headers=LEGACY_HEADERS) as client:
         s = client.post("/sessions", json={"user_id":"stdout","subject_id":"DSA","source":"code"}).json()
         code = '''def binary_search(arr, target):\n    print("student noise")\n    lo, hi = 0, len(arr)-1\n    while lo <= hi:\n        mid=(lo+hi)//2\n        if arr[mid] == target: return mid\n        if arr[mid] < target: lo=mid+1\n        else: hi=mid-1\n    return -1\n'''
         r = client.post("/code/analyze?run_tests=true&record=false", json={
@@ -231,6 +232,7 @@ def test_distinct_admin_key_can_pass_general_middleware(settings):
     secured = replace(
         settings,
         debug=False,
+        enable_legacy_api=True,
         api_key="general-access-key-123456",
         admin_api_key="admin-access-key-12345678",
     )
@@ -291,8 +293,8 @@ def test_ungraded_free_text_cannot_poison_learner_state(core, settings):
 
 
 def test_prerequisite_cycle_is_rejected_transactionally(settings):
-    app = create_app(settings)
-    with TestClient(app) as client:
+    app = create_app(legacy_settings(settings))
+    with TestClient(app, headers=LEGACY_HEADERS) as client:
         response = client.post(
             "/subjects/packs",
             json={
@@ -479,8 +481,8 @@ def test_partial_delete_rebuilds_compaction_without_deleted_session(core):
 
 
 def test_static_dsa_pattern_does_not_contaminate_unrelated_topic(settings):
-    app = create_app(settings)
-    with TestClient(app) as client:
+    app = create_app(legacy_settings(settings))
+    with TestClient(app, headers=LEGACY_HEADERS) as client:
         session = client.post(
             "/sessions", json={"user_id": "scope-code", "subject_id": "DSA", "source": "code"}
         ).json()
@@ -570,6 +572,7 @@ def test_admin_key_alone_can_secure_remote_capable_instance(settings):
     secured = replace(
         settings,
         debug=False,
+        enable_legacy_api=True,
         api_key=None,
         admin_api_key="admin-only-key-123456789",
     )
@@ -582,8 +585,8 @@ def test_admin_key_alone_can_secure_remote_capable_instance(settings):
 
 
 def test_curriculum_bkt_change_replays_existing_learner_state(settings):
-    app = create_app(settings)
-    with TestClient(app) as client:
+    app = create_app(legacy_settings(settings))
+    with TestClient(app, headers=LEGACY_HEADERS) as client:
         session = client.post(
             "/sessions", json={"user_id": "replay-user", "subject_id": "DSA", "source": "text"}
         ).json()

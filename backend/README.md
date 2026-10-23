@@ -70,10 +70,11 @@ All settings are read from environment variables by `Settings.from_env` in `src/
 | `OVAEL_MCP_CONTEXT_TTL_SECONDS` | `900` | Lifetime of the MCP context capsule (minimum 60) |
 | `OVAEL_ALLOW_TEACHER_SELF_REGISTRATION` | `false` | Allow teacher accounts without an invite |
 | `OVAEL_TEACHER_INVITE_CODE` | unset | Invite code for teacher registration (at least 16 characters) |
+| `ADAPTIVE_ENABLE_LEGACY_API` | `false` | Mount the legacy (non-`/v1`) API. Requires `ADAPTIVE_API_KEY` or `ADAPTIVE_ADMIN_API_KEY` |
 | `ADAPTIVE_API_KEY` | unset | Bearer key for the legacy (non-`/v1`) API (at least 16 characters) |
-| `ADAPTIVE_ADMIN_API_KEY` | unset | Bearer key for legacy curriculum mutation (at least 16 characters) |
-| `ADAPTIVE_ALLOW_REMOTE_WITHOUT_API_KEY` | `false` | Allow non-loopback legacy API access without a key |
-| `ADAPTIVE_DEBUG` | `false` | Development only: disables the legacy access checks and allows teacher self-registration |
+| `ADAPTIVE_ADMIN_API_KEY` | unset | Bearer key for legacy curriculum mutation (at least 16 characters); also accepted as a general legacy key |
+| `ADAPTIVE_ALLOW_REMOTE_WITHOUT_API_KEY` | `false` | Deprecated and ignored: the legacy API never trusts loopback origins |
+| `ADAPTIVE_DEBUG` | `false` | Development only: exposes API docs and allows teacher self-registration. It no longer bypasses any access check |
 
 ### Language models
 

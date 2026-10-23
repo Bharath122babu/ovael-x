@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 from uuid import uuid4
 
-from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, Response, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -124,11 +124,6 @@ def _bearer(request: Request) -> str | None:
     return raw[7:].strip() or None
 
 
-def _loopback(request: Request) -> bool:
-    host = request.client.host if request.client else ""
-    return host in {"127.0.0.1", "::1", "localhost"}
-
-
 async def _read_upload_limited(file: UploadFile, max_bytes: int) -> bytes:
     chunks: list[bytes] = []
     total = 0
@@ -179,12 +174,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.auth_required and (not settings.auth_secret or len(settings.auth_secret) < 32):
         raise ValueError("OVAEL_AUTH_SECRET must be at least 32 characters when OVAEL_AUTH_REQUIRED=true")
 
+    if settings.enable_legacy_api and not (settings.api_key or settings.admin_api_key):
+        raise ValueError("ADAPTIVE_ENABLE_LEGACY_API requires ADAPTIVE_API_KEY or ADAPTIVE_ADMIN_API_KEY")
+    if settings.allow_remote_without_api_key:
+        logging.getLogger(__name__).warning(
+            "ADAPTIVE_ALLOW_REMOTE_WITHOUT_API_KEY is deprecated and ignored; the legacy API always requires a key"
+        )
+    has_legacy_key = bool(settings.api_key or settings.admin_api_key)
+    docs_enabled = settings.debug or has_legacy_key
+
     app = FastAPI(
         title="OVAEL Backend",
         version=__version__,
         description="OVAEL adaptive learning, gap detection, dynamic teaching, memory and MCP backend.",
         lifespan=lifespan,
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
     )
+    legacy = APIRouter()
     app.state.services = services
     app.state.mcp_protocol_available = mcp_bundle is not None
 
@@ -210,50 +218,41 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["Permissions-Policy"] = "camera=(), geolocation=(), payment=()"
         return response
 
+    docs_paths = {"/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"}
+
     @app.middleware("http")
     async def access_control(request: Request, call_next):
         path = request.url.path
-        if path in {"/health", "/v1/health"} or path.startswith("/v1/auth/") or path.startswith("/mcp") or settings.debug:
+        # /v1 application routes and MCP authenticate at their own boundary.
+        # Everything else is the legacy compatibility surface (or API docs) and
+        # needs a key. Neither loopback origin nor ADAPTIVE_DEBUG grants access.
+        if (
+            path in {"/health", "/v1/health", "/mcp", "/mcp-legacy"}
+            or path.startswith("/v1/")
+            or path.startswith("/mcp/")
+        ):
             return await call_next(request)
-        # New /v1 application routes authenticate at the route boundary using
-        # OVAEL user sessions. Legacy API-key middleware is kept only for the
-        # compatibility surface.
-        if path.startswith("/v1/"):
+        if not has_legacy_key:
+            # No key configured means the legacy API is not enabled: unknown
+            # paths 404 naturally; docs are only mounted in debug.
             return await call_next(request)
         token = _bearer(request)
-        if settings.api_key or settings.admin_api_key:
-            # An administrator token is also a valid general-access credential.
-            # Without this, configuring distinct API/admin keys makes admin routes
-            # unreachable because middleware rejects the admin token before the
-            # route-level admin check can see it.
-            general_ok = bool(
-                token and settings.api_key and hmac.compare_digest(token, settings.api_key)
-            )
-            admin_ok = bool(
-                token
-                and settings.admin_api_key
-                and hmac.compare_digest(token, settings.admin_api_key)
-            )
-            if not (general_ok or admin_ok):
-                return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
-        elif not settings.allow_remote_without_api_key and not _loopback(request):
-            return JSONResponse(
-                status_code=403,
-                content={"detail": "Remote access requires ADAPTIVE_API_KEY"},
-            )
+        # An administrator token is also a valid general-access credential.
+        general_ok = bool(token and settings.api_key and hmac.compare_digest(token, settings.api_key))
+        admin_ok = bool(token and settings.admin_api_key and hmac.compare_digest(token, settings.admin_api_key))
+        if not (general_ok or admin_ok):
+            return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
         return await call_next(request)
 
     def require_admin(request: Request) -> None:
-        if settings.debug:
-            return
-        if settings.admin_api_key:
-            token = _bearer(request)
-            if not token or not hmac.compare_digest(token, settings.admin_api_key):
-                raise HTTPException(status_code=403, detail="Admin authorization required")
-        elif not _loopback(request):
-            # Trusted curriculum mutation is more privileged than ordinary tutor
-            # access. Without a dedicated admin key it remains loopback-only.
-            raise HTTPException(status_code=403, detail="Admin mutation is loopback-only unless ADAPTIVE_ADMIN_API_KEY is configured")
+        token = _bearer(request)
+        if not settings.admin_api_key or not token or not hmac.compare_digest(token, settings.admin_api_key):
+            raise HTTPException(status_code=403, detail="Admin authorization required (ADAPTIVE_ADMIN_API_KEY)")
+
+    def legacy_identity(user_id: str) -> None:
+        """Legacy routes take a caller-chosen user_id. Never let them address real /v1 accounts."""
+        if user_id.startswith("lf:") or services.db.fetchone("SELECT 1 FROM users WHERE user_id=?", (user_id,)):
+            raise HTTPException(status_code=403, detail="This identifier belongs to a /v1 account")
 
     @app.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:
@@ -265,11 +264,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     # ----- subjects / trusted knowledge (administrative mutation) -----
-    @app.get("/subjects")
+    @legacy.get("/subjects")
     def list_subjects() -> list[dict[str, Any]]:
         return services.subjects.list_subjects()
 
-    @app.post("/subjects/packs")
+    @legacy.post("/subjects/packs")
     def upsert_subject_pack(payload: SubjectPackIn, request: Request) -> dict[str, Any]:
         require_admin(request)
         try:
@@ -286,7 +285,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    @app.post("/knowledge/chunks")
+    @legacy.post("/knowledge/chunks")
     def add_knowledge(chunk: KnowledgeChunkIn, request: Request) -> dict[str, str]:
         require_admin(request)
         try:
@@ -294,7 +293,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    @app.post("/knowledge/search", response_model=list[KnowledgeHit])
+    @legacy.post("/knowledge/search", response_model=list[KnowledgeHit])
     def knowledge_search(payload: KnowledgeSearchRequest) -> list[KnowledgeHit]:
         return services.retrieval.search(
             query=payload.query, subject_id=payload.subject_id,
@@ -302,8 +301,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     # ----- sessions / learner evidence -----
-    @app.post("/sessions", response_model=SessionRecord)
+    @legacy.post("/sessions", response_model=SessionRecord)
     def start_session(payload: SessionStart) -> SessionRecord:
+        legacy_identity(payload.user_id)
         try:
             return services.memory.start_session(
                 user_id=payload.user_id, subject_id=payload.subject_id,
@@ -312,15 +312,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    @app.post("/sessions/{session_id}/complete")
+    @legacy.post("/sessions/{session_id}/complete")
     def complete_session(session_id: str) -> dict[str, Any]:
+        owner = services.memory.get_session(session_id)
+        if owner:
+            legacy_identity(owner.user_id)
         try:
             return services.curator.close_session(session_id)
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    @app.post("/events")
+    @legacy.post("/events")
     def record_event(event: EvidenceEvent) -> dict[str, Any]:
+        legacy_identity(event.user_id)
         try:
             states, diagnosis, adaptive = services.curator.record(event)
             return {
@@ -331,8 +335,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    @app.post("/theory/answer")
+    @legacy.post("/theory/answer")
     def theory_answer(payload: TheoryAnswerRequest) -> dict[str, Any]:
+        legacy_identity(payload.user_id)
         try:
             evaluation, event = services.theory.evaluate(payload)
             states, diagnosis, adaptive = services.curator.record(event)
@@ -346,12 +351,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     # ----- DSA/code evidence -----
-    @app.post("/code/analyze", response_model=CodeAnalysisResult)
+    @legacy.post("/code/analyze", response_model=CodeAnalysisResult)
     def analyze_code(
         payload: CodeAnalysisRequest,
         run_tests: bool = Query(default=False),
         record: bool = Query(default=True),
     ) -> CodeAnalysisResult:
+        legacy_identity(payload.user_id)
         try:
             result = services.code.analyze(payload, run_tests=run_tests)
         except ValueError as exc:
@@ -431,15 +437,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return result
 
     # ----- adaptive diagnosis / tutor -----
-    @app.get("/adaptive/state/{user_id}/{subject_id}/{concept_id}", response_model=AdaptiveState)
+    @legacy.get("/adaptive/state/{user_id}/{subject_id}/{concept_id}", response_model=AdaptiveState)
     def adaptive_state(user_id: str, subject_id: str, concept_id: str) -> AdaptiveState:
+        legacy_identity(user_id)
         try:
             return services.adaptive.get_state(user_id, subject_id, concept_id)
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    @app.post("/adaptive/next", response_model=AdaptiveDecision)
+    @legacy.post("/adaptive/next", response_model=AdaptiveDecision)
     def adaptive_next(payload: AdaptiveNextRequest) -> AdaptiveDecision:
+        legacy_identity(payload.user_id)
         try:
             diagnosis = services.learner.diagnose(payload.user_id, payload.concept_id)
             return services.adaptive.recommend_next(
@@ -449,15 +457,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    @app.get("/diagnosis/{user_id}/{concept_id}")
+    @legacy.get("/diagnosis/{user_id}/{concept_id}")
     def diagnosis(user_id: str, concept_id: str) -> dict[str, Any]:
+        legacy_identity(user_id)
         try:
             return services.learner.diagnose(user_id, concept_id).model_dump(mode="json")
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    @app.post("/tutor", response_model=TutorResponse)
+    @legacy.post("/tutor", response_model=TutorResponse)
     def tutor(payload: TutorRequest) -> TutorResponse:
+        legacy_identity(payload.user_id)
         # Compatibility endpoint: it now enters the same DecisionKernel
         # runtime as /v1 learning rather than the retired Navigator/Tutor pipeline.
         try:
@@ -465,7 +475,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    @app.get("/questions/{question_id}")
+    @legacy.get("/questions/{question_id}")
     def get_question(question_id: str) -> dict[str, Any]:
         question = services.learner.get_question(question_id)
         if not question:
@@ -476,19 +486,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return data
 
     # ----- derived memory views and privacy controls -----
-    @app.get("/memory/map", response_model=LearningMap)
+    @legacy.get("/memory/map", response_model=LearningMap)
     def memory_map(user_id: str = "local", subject_id: str | None = None) -> LearningMap:
+        legacy_identity(user_id)
         return services.memory.learning_map(user_id, subject_id)
 
     # Raw event memory is deliberately not a public API. It remains an internal
     # evidence store; users receive the safe derived map and explicit delete controls.
-    @app.post("/memory/personalization/{enabled}")
+    @legacy.post("/memory/personalization/{enabled}")
     def set_personalization(enabled: bool, user_id: str = "local") -> dict[str, Any]:
+        legacy_identity(user_id)
         services.teaching.set_personalization(user_id, enabled)
         return {"user_id": user_id, "personalization_enabled": enabled}
 
-    @app.delete("/memory")
+    @legacy.delete("/memory")
     def delete_memory(payload: MemoryDeleteRequest) -> dict[str, Any]:
+        legacy_identity(payload.user_id)
         try:
             affected = services.curator.delete_and_rebuild(
                 user_id=payload.user_id, subject_id=payload.subject_id,
@@ -500,7 +513,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     # ----- backend multimodal adapters -----
-    @app.post("/ocr", response_model=OCRResult)
+    @legacy.post("/ocr", response_model=OCRResult)
     async def ocr(
         file: UploadFile = File(...),
         language: str = Query(default="eng", min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_+\-]+$"),
@@ -513,7 +526,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-    @app.post("/speech/transcribe", response_model=SpeechTranscript)
+    @legacy.post("/speech/transcribe", response_model=SpeechTranscript)
     async def transcribe(
         file: UploadFile = File(...),
         language: str | None = Query(default=None, max_length=32, pattern=r"^[A-Za-z0-9_+\-]*$"),
@@ -526,7 +539,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-    @app.post("/speech/synthesize")
+    @legacy.post("/speech/synthesize")
     def synthesize(
         text: str = Query(min_length=1, max_length=12_000),
         voice: str | None = Query(default=None, max_length=128),
@@ -544,5 +557,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return RedirectResponse(url="/mcp/", status_code=307)
         app.add_route("/mcp", mcp_canonical, methods=["GET", "POST", "DELETE"])
         app.mount("/mcp", mcp_asgi)
+    if settings.enable_legacy_api:
+        app.include_router(legacy)
     app.include_router(v1_router)
     return app
