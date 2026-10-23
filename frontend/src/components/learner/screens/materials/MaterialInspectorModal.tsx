@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, LoaderCircle, ScanText, X } from "lucide-react";
 import type { DocumentRecord, LearningLaunch } from "../../../../types";
 import { bytes, launchFor } from "./materialsHelpers";
@@ -9,6 +9,10 @@ interface MaterialInspectorModalProps {
   inspectLoading: boolean;
   onClose: () => void;
   onLearn: (launch: LearningLaunch) => void;
+  pageNumber?: number;
+  canCorrect?: boolean;
+  onPageChange?: (page: number) => void;
+  onSavePage?: (text: string) => Promise<void>;
 }
 
 export function MaterialInspectorModal({
@@ -17,7 +21,10 @@ export function MaterialInspectorModal({
   inspectLoading,
   onClose,
   onLearn,
+  pageNumber = 1, canCorrect = false, onPageChange, onSavePage,
 }: MaterialInspectorModalProps) {
+  const [correction, setCorrection] = useState<string | null>(null);
+  useEffect(() => { setCorrection(null); }, [inspectDoc?.document_id, pageNumber, inspectPageText]);
   useEffect(() => {
     if (!inspectDoc) return;
     function handleKeyDown(e: KeyboardEvent) {
@@ -72,7 +79,7 @@ export function MaterialInspectorModal({
               <span className="prop-label">Pages Indexed</span>
               <strong>
                 {inspectDoc.page_count
-                  ? `${inspectDoc.available_pages || 0} of ${inspectDoc.page_count} pages`
+                  ? `${inspectDoc.usable_pages ?? inspectDoc.available_pages ?? 0} of ${inspectDoc.page_count} pages usable`
                   : "Single document"}
               </strong>
             </div>
@@ -82,11 +89,19 @@ export function MaterialInspectorModal({
             </div>
           </div>
 
+          {(Boolean(inspectDoc.review_pages) || Boolean(inspectDoc.pending_pages)) && (
+            <p role="status">{inspectDoc.pending_pages || 0} pages pending processing; {inspectDoc.review_pages || 0} need review. Teaching uses readable passages only.</p>
+          )}
+          {Boolean(inspectDoc.outline?.length) && <ul aria-label="Detected headings">{inspectDoc.outline!.map((item, i) => <li key={`${item.page}:${i}`}>Page {item.page}: {item.heading}</li>)}</ul>}
+
           {/* Text Extract Preview */}
           <div className="modal-preview-box">
             <div className="preview-box-header">
               <ScanText size={16} />
-              <strong>Page 1 Extracted Content Preview</strong>
+              <strong>Page {pageNumber} extracted content</strong>
+              {onPageChange && <label>Page <input aria-label="Inspect page" type="number" min={1} max={inspectDoc.page_count || 1} value={pageNumber} disabled={inspectLoading} onChange={(e) => {
+                const page = Number(e.target.value); if (Number.isInteger(page) && page >= 1 && page <= (inspectDoc.page_count || 1)) onPageChange(page);
+              }} /></label>}
             </div>
 
             <div className="preview-text-content">
@@ -96,13 +111,17 @@ export function MaterialInspectorModal({
                   <span>Reading indexed page data…</span>
                 </div>
               ) : (
-                <pre className="extracted-text-view">{inspectPageText}</pre>
+                correction === null ? <pre className="extracted-text-view">{inspectPageText || "No readable text on this page."}</pre>
+                  : <textarea aria-label="Correct extracted page text" value={correction} onChange={(e) => setCorrection(e.target.value)} rows={12} maxLength={200000} />
               )}
             </div>
           </div>
         </div>
 
         <div className="modal-footer">
+          {canCorrect && onSavePage && (correction === null
+            ? <button className="btn btn-secondary" disabled={inspectLoading} onClick={() => setCorrection(inspectPageText)}>Correct page text</button>
+            : <button className="btn btn-accent" disabled={inspectLoading || !correction.trim()} onClick={() => void onSavePage(correction)}>Save correction</button>)}
           <button
             type="button"
             className="btn btn-secondary"
@@ -119,10 +138,10 @@ export function MaterialInspectorModal({
                 onClick={() => {
                   const doc = inspectDoc;
                   onClose();
-                  onLearn(launchFor(doc));
+                  onLearn({ ...launchFor(doc), firstPage: pageNumber, lastPage: pageNumber });
                 }}
               >
-                <span>Start Practice Session</span>
+                <span>Learn from this page</span>
                 <ArrowRight size={14} />
               </button>
             )}

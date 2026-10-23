@@ -723,6 +723,88 @@ CREATE TABLE IF NOT EXISTS handoff_tokens (
 """
 
 
+HARNESS_SCHEMA = """
+-- Additive v1.0 harness projections. Existing assessment/learning tables own truth.
+CREATE TABLE IF NOT EXISTS subject_workspaces (
+    user_id TEXT NOT NULL,
+    subject_id TEXT NOT NULL REFERENCES subjects(subject_id) ON DELETE CASCADE,
+    language TEXT NOT NULL DEFAULT 'en' CHECK(language IN ('en','hi','hi-en')),
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY(user_id,subject_id)
+);
+CREATE TABLE IF NOT EXISTS harness_graph_proposals (
+    proposal_id TEXT PRIMARY KEY,
+    owner_user_id TEXT NOT NULL,
+    subject_id TEXT NOT NULL REFERENCES subjects(subject_id) ON DELETE CASCADE,
+    course_id TEXT,
+    source_id TEXT NOT NULL REFERENCES concepts(concept_id) ON DELETE CASCADE,
+    target_id TEXT NOT NULL REFERENCES concepts(concept_id) ON DELETE CASCADE,
+    relation TEXT NOT NULL,
+    evidence_ref TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL,
+    reviewed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_harness_proposal_owner ON harness_graph_proposals(owner_user_id,subject_id,status);
+CREATE TABLE IF NOT EXISTS harness_course_edges (
+    edge_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    course_id TEXT NOT NULL REFERENCES courses(course_id) ON DELETE CASCADE,
+    source_concept_id TEXT NOT NULL REFERENCES concepts(concept_id) ON DELETE CASCADE,
+    target_concept_id TEXT NOT NULL REFERENCES concepts(concept_id) ON DELETE CASCADE,
+    relation TEXT NOT NULL,
+    strength REAL NOT NULL DEFAULT 0.5,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    UNIQUE(course_id,source_concept_id,target_concept_id,relation)
+);
+CREATE INDEX IF NOT EXISTS idx_harness_course_edges ON harness_course_edges(course_id,source_concept_id,relation);
+CREATE TABLE IF NOT EXISTS harness_drill_runs (
+    run_id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    subject_id TEXT NOT NULL REFERENCES subjects(subject_id) ON DELETE CASCADE,
+    concept_id TEXT NOT NULL REFERENCES concepts(concept_id) ON DELETE CASCADE,
+    stage TEXT NOT NULL,
+    question_id TEXT REFERENCES questions(question_id) ON DELETE SET NULL,
+    status TEXT NOT NULL,
+    idempotency_key TEXT,
+    evaluated_event_id TEXT UNIQUE,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(user_id,idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS idx_harness_drills_user ON harness_drill_runs(user_id,subject_id,concept_id,created_at);
+CREATE TABLE IF NOT EXISTS harness_concept_proposals (
+    proposal_id TEXT PRIMARY KEY,
+    owner_user_id TEXT NOT NULL,
+    subject_id TEXT NOT NULL REFERENCES subjects(subject_id) ON DELETE CASCADE,
+    course_id TEXT,
+    chunk_id TEXT NOT NULL REFERENCES knowledge_chunks(chunk_id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL,
+    source_quote TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL,
+    reviewed_at TEXT,
+    approved_concept_id TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_harness_concept_proposals ON harness_concept_proposals(owner_user_id,subject_id,status);
+CREATE TABLE IF NOT EXISTS harness_worker_runs (
+    worker_id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    subject_id TEXT NOT NULL,
+    parent_decision_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    status TEXT NOT NULL,
+    model_calls INTEGER NOT NULL DEFAULT 0,
+    duration_ms REAL NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_harness_worker_history ON harness_worker_runs(user_id,subject_id,created_at DESC);
+
+
+
+"""
+
+
 class Database:
     """Small SQLite persistence layer.
 
@@ -730,10 +812,19 @@ class Database:
     the learner-state, diagnosis, retrieval, and memory modules.
     """
 
+    dialect = "sqlite"
+
+    def __new__(cls, path):
+        if isinstance(path, str) and path.startswith(("postgresql://", "postgres://")):
+            from .postgres_database import PostgresDatabase
+            return PostgresDatabase(path)
+        return super().__new__(cls)
+
     def __init__(self, path: str | Path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = RLock()
+        self.writer_lock = RLock()
         self._transaction_state = local()
         self.fts_available = False
 
@@ -796,18 +887,23 @@ class Database:
     def initialize(self) -> None:
         with self._lock, closing(self._connect()) as conn, conn:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
-            if version > 8:
+            if version > 10:
                 raise ValueError("Database schema is newer than this backend; use a compatible release")
             existing = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='teaching_sessions'").fetchone()
-            if existing and version < 8:
+            if existing and version < 10:
                 # SQLite's backup API includes committed WAL contents. Keep a
                 # distinct snapshot for each migration attempt, never overwrite.
-                backup_path = self.path.with_name(f"{self.path.name}.pre-v8-{uuid4().hex}.bak")
+                backup_path = self.path.with_name(f"{self.path.name}.pre-v10-{uuid4().hex}.bak")
                 with closing(sqlite3.connect(backup_path)) as backup:
                     conn.backup(backup)
             conn.execute("BEGIN IMMEDIATE")
             self._execute_schema(conn, CORE_SCHEMA, skip_pragmas=True)
             self._execute_schema(conn, OVAEL_SCHEMA)
+            self._execute_schema(conn, HARNESS_SCHEMA)
+            from .production_schema import PRODUCTION_SCHEMA
+            self._execute_schema(conn, PRODUCTION_SCHEMA)
+            from .curriculum_versions import install
+            install(conn)
             subject_columns = {row[1] for row in conn.execute("PRAGMA table_info(subjects)")}
             if "owner_user_id" not in subject_columns:
                 conn.execute("ALTER TABLE subjects ADD COLUMN owner_user_id TEXT")
@@ -885,7 +981,7 @@ class Database:
                 if "fts5" not in str(exc).lower() and "no such module" not in str(exc).lower():
                     raise
                 self.fts_available = False
-            conn.execute("PRAGMA user_version = 8")
+            conn.execute("PRAGMA user_version = 10")
 
     @staticmethod
     def _execute_schema(conn: sqlite3.Connection, script: str, *, skip_pragmas: bool = False) -> None:
@@ -919,6 +1015,13 @@ class Database:
             return
         with self.transaction() as conn:
             conn.executemany(sql, rows)
+
+    @contextmanager
+    def coordination_lock(self, key):
+        yield
+
+    def close(self):
+        pass
 
     @staticmethod
     def dumps(value: Any) -> str:

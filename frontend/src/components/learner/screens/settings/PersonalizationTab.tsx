@@ -96,7 +96,7 @@ export function PersonalizationTab({
         <div className="memory-info">
           <strong>Adaptive Knowledge Memory</strong>
           <p>
-            When enabled, your assessment results update concept mastery beliefs and identify causal misconceptions.
+            When enabled, OVAEL retains evaluated attempts and private notes and summaries to personalize lessons. Gap explanations remain provisional. Pausing stops use and new updates; erase saved history in Data & Privacy.
           </p>
         </div>
         <div className="memory-toggle-actions">
@@ -107,7 +107,7 @@ export function PersonalizationTab({
             onClick={() => void onTogglePersonalization(!personalization)}
           >
             <PauseCircle size={15} />
-            <span>{personalization ? "Pause Memory Updates" : "Resume Memory Updates"}</span>
+            <span>{personalization ? "Pause Memory Updates" : "Enable Saved Memory"}</span>
           </button>
         </div>
       </div>

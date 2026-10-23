@@ -36,6 +36,8 @@ class SpeechService:
             raise ValueError("Audio exceeds transcription upload limit")
         if self.settings.whisper_cpp_bin and self.settings.whisper_cpp_model:
             return self._whisper_cpp(data, filename, language)
+        if self.settings.production:
+            raise RuntimeError("Remote speech requires a validated media budget adapter. Use local transcription for this deployment.")
         if self.settings.stt_url:
             return self._http_stt(data, filename, language)
         if self.settings.mimo_base_url and self.settings.mimo_api_key:
@@ -47,6 +49,8 @@ class SpeechService:
     def synthesize(self, text: str, voice: str | None = None, speed: float = 1.0) -> bytes:
         if not text.strip():
             raise ValueError("TTS text is empty")
+        if self.settings.production:
+            raise RuntimeError("Remote speech playback is disabled for this production release.")
         speed = max(0.75, min(3.0, float(speed)))
         if self.settings.tts_url:
             payload = {

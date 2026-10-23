@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from .database import Database
 from .schemas import KnowledgeChunkIn, KnowledgeHit
+from .material_content import terms as meaningful_terms
 
 
 class RetrievalService:
@@ -20,6 +21,7 @@ class RetrievalService:
 
     def __init__(self, db: Database):
         self.db = db
+        self.graph_enabled = True
 
     def upsert_chunk(self, chunk: KnowledgeChunkIn) -> str:
         chunk_id = chunk.chunk_id or str(uuid4())
@@ -76,6 +78,13 @@ class RetrievalService:
             )
         return chunk_id
 
+    def _page_warnings(self, row):
+        page = re.search(r':p:(\d+)', row['chunk_id'])
+        if not row['document_id'] or not page:
+            return []
+        source = self.db.fetchone('SELECT provenance_json FROM document_pages WHERE document_id=? AND page_no=?', (row['document_id'], int(page[1])))
+        return self.db.loads(source['provenance_json'], {}).get('warnings', []) if source else []
+
     def _concept_clause(self, alias: str, concept_ids: list[str] | None) -> tuple[str, list[str]]:
         wanted = list(dict.fromkeys(concept_ids or []))
         if not wanted:
@@ -131,6 +140,8 @@ class RetrievalService:
         verified_only: bool = True,
         user_id: str | None = None,
         course_id: str | None = None,
+        document_ids: list[str] | None = None,
+        page_ranges: dict[str, tuple[int, int]] | None = None,
     ) -> list[KnowledgeHit]:
         """Search global verified knowledge plus the caller's private material.
 
@@ -142,13 +153,15 @@ class RetrievalService:
         limit = max(1, min(limit, 20))
         terms = self._fts_terms(query)
         requested_concepts = list(dict.fromkeys(concept_ids or []))
-        retrieval_concepts = self._expand_concepts(subject_id, requested_concepts, depth=1)
+        retrieval_concepts = (self._expand_concepts(subject_id, requested_concepts, depth=1)
+                              if self.graph_enabled else requested_concepts)
         concept_clause, concept_params = self._concept_clause("k", retrieval_concepts)
 
         owner_clause = " AND k.owner_user_id IS NULL"
         owner_params: list[str] = []
         course_access = False
         external_allowed = True
+        personal_allowed = True
         if user_id and course_id:
             access_row = self.db.fetchone(
                 """SELECT c.course_kind FROM courses c LEFT JOIN course_enrollments e
@@ -159,10 +172,12 @@ class RetrievalService:
             course_access = bool(access_row)
             if not course_access:
                 return []
+            external_allowed = False
             constitution = self.db.fetchone("SELECT policy_json FROM source_constitutions WHERE course_id=?", (course_id,))
             if constitution:
                 policy = self.db.loads(constitution["policy_json"], {})
                 external_allowed = bool(policy.get("external_sources_allowed", False)) if isinstance(policy, dict) else False
+                personal_allowed = bool(policy.get('student_personal_sources_allowed', True)) if isinstance(policy, dict) else False
             # One course scope combines teacher material and this learner's
             # explicitly linked personal sources. Global verified knowledge is
             # admitted only when the course constitution explicitly allows it.
@@ -172,13 +187,28 @@ class RetrievalService:
                 OR (k.owner_user_id=? AND EXISTS(
                     SELECT 1 FROM course_personal_sources cps
                     WHERE cps.course_id=? AND cps.learner_user_id=?
-                      AND cps.document_id=k.document_id AND cps.active=1
+                      AND cps.document_id=k.document_id AND cps.active=1 AND {int(personal_allowed)}=1
                 ))
             )"""
             owner_params.extend([course_id, user_id, course_id, user_id])
         elif user_id:
             owner_clause = " AND (k.owner_user_id IS NULL OR k.owner_user_id=?)"
             owner_params.append(user_id)
+
+        if document_ids is not None:
+            if not document_ids or len(document_ids) > 20:
+                return []
+            owner_clause += f" AND k.document_id IN ({','.join('?' for _ in document_ids)})"
+            owner_params.extend(document_ids)
+        owner_clause += " AND (k.document_id IS NULL OR EXISTS(SELECT 1 FROM documents d WHERE d.document_id=k.document_id AND CAST(d.version AS TEXT)=k.version AND d.status IN ('ready','ready_partial')))"
+        if page_ranges:
+            ranges = []
+            for document_id, (first, last) in page_ranges.items():
+                ranges.append("""(k.document_id=? AND EXISTS(SELECT 1 FROM document_pages dp WHERE dp.document_id=k.document_id
+                    AND dp.page_no BETWEEN ? AND ? AND (k.chunk_id LIKE '%:p:' || CAST(dp.page_no AS TEXT) || ':%'
+                    OR k.chunk_id LIKE '%:p:' || CAST(dp.page_no AS TEXT))))""")
+                owner_params.extend([document_id, first, last])
+            owner_clause += ' AND (' + ' OR '.join(ranges) + ')'
 
         trust_clause = ""
         trust_params: list[object] = []
@@ -190,7 +220,7 @@ class RetrievalService:
                     OR (k.owner_user_id=? AND EXISTS(
                         SELECT 1 FROM course_personal_sources cps
                         WHERE cps.course_id=? AND cps.learner_user_id=?
-                          AND cps.document_id=k.document_id AND cps.active=1
+                          AND cps.document_id=k.document_id AND cps.active=1 AND {int(personal_allowed)}=1
                     ))
                 )"""
                 trust_params.extend([course_id, user_id, course_id, user_id])
@@ -202,6 +232,14 @@ class RetrievalService:
 
         candidates: list = []
         candidate_limit = max(limit * 8, 30)
+
+        if query.strip() and self.db.dialect == 'postgresql':
+            candidates = self.db.fetchall(f"""SELECT k.*,0.0 AS fts_score FROM knowledge_chunks k
+                WHERE k.subject_id=? {owner_clause} {trust_clause} {concept_clause}
+                AND to_tsvector('simple',k.content) @@ websearch_to_tsquery('simple',?)
+                ORDER BY ts_rank(to_tsvector('simple',k.content),websearch_to_tsquery('simple',?)) DESC
+                LIMIT ?""",
+                (subject_id,*owner_params,*trust_params,*concept_params,query,query,candidate_limit))
 
         if terms and self.db.fts_available:
             sql = f"""
@@ -275,6 +313,9 @@ class RetrievalService:
         for rank, row in enumerate(candidates):
             concepts = self.db.loads(row["concept_ids_json"], [])
             concepts = concepts if isinstance(concepts, list) else []
+            tokens = meaningful_terms(query)
+            if tokens and not tokens.intersection(meaningful_terms(str(row['content']) + ' ' + str(row['topic'] or '') + ' ' + ' '.join(concepts))):
+                continue
             base = 1.0 / (rank + 1.0)
             exact_boost = 0.35 if requested and requested.intersection(concepts) else 0.0
             verified_boost = 0.05 if bool(row["verified"]) else 0.0
@@ -311,6 +352,8 @@ class RetrievalService:
                 KnowledgeHit(
                     chunk_id=row["chunk_id"],
                     source_id=row["source_id"],
+                    document_id=row['document_id'],
+                    version=str(row['version']),
                     subject_id=row["subject_id"],
                     content=row["content"],
                     concept_ids=concepts,
@@ -319,6 +362,7 @@ class RetrievalService:
                     verified=bool(row["verified"]),
                     source_role=source_role,
                     source_authority=source_authority,
+                    quality_warnings=self._page_warnings(row),
                 )
             )
         return hits
@@ -351,14 +395,21 @@ class RetrievalService:
                 )
                 if not access:
                     return []
-                scope = " AND (owner_user_id IS NULL OR course_id=?) AND (verified=1 OR course_id=?)"
-                params: list[object] = [*ids, course_id, course_id]
+                policy = self.db.fetchone('SELECT policy_json FROM source_constitutions WHERE course_id=?', (course_id,))
+                external = self.db.loads(policy['policy_json'], {}).get('external_sources_allowed', False) if policy else False
+                personal = self.db.loads(policy['policy_json'], {}).get('student_personal_sources_allowed', True) if policy else True
+                public = '(owner_user_id IS NULL AND verified=1) OR ' if external else ''
+                scope = f""" AND ({public}course_id=? OR (owner_user_id=? AND EXISTS(
+                    SELECT 1 FROM course_personal_sources cps WHERE cps.course_id=? AND cps.learner_user_id=?
+                    AND cps.document_id=knowledge_chunks.document_id AND cps.active=1 AND {int(bool(personal))}=1)))"""
+                params: list[object] = [*ids, course_id, user_id, course_id, user_id]
             else:
                 scope = " AND (owner_user_id IS NULL OR owner_user_id=?) AND (verified=1 OR owner_user_id=?)"
                 params = [*ids, user_id, user_id]
         else:
             scope = " AND owner_user_id IS NULL AND verified=1"
             params = [*ids]
+        scope += " AND (document_id IS NULL OR EXISTS(SELECT 1 FROM documents d WHERE d.document_id=knowledge_chunks.document_id AND CAST(d.version AS TEXT)=knowledge_chunks.version AND d.status IN ('ready','ready_partial')))"
         rows = self.db.fetchall(
             f"SELECT * FROM knowledge_chunks WHERE chunk_id IN ({placeholders}){scope}",
             tuple(params),
@@ -370,12 +421,23 @@ class RetrievalService:
             if not row:
                 continue
             concepts = self.db.loads(row["concept_ids_json"], [])
+            role = None
+            if course_id and row['document_id']:
+                source_role = self.db.fetchone('SELECT authority FROM document_source_roles WHERE course_id=? AND document_id=?', (course_id, row['document_id']))
+                if source_role:
+                    role = source_role['authority']
+                else:
+                    linked_role = self.db.fetchone('SELECT usage_role FROM course_personal_sources WHERE course_id=? AND learner_user_id=? AND document_id=? AND active=1', (course_id,user_id,row['document_id']))
+                    role = linked_role['usage_role'] if linked_role else None
             result.append(
                 KnowledgeHit(
                     chunk_id=cid, source_id=row["source_id"], subject_id=row["subject_id"],
+                    document_id=row['document_id'], version=str(row['version']),
                     content=row["content"], concept_ids=concepts if isinstance(concepts, list) else [],
                     citation_location=row["citation_location"], rank_score=1.0 / (rank + 1.0),
                     verified=bool(row["verified"]),
+                    source_role=role,
+                    quality_warnings=self._page_warnings(row),
                 )
             )
         return result

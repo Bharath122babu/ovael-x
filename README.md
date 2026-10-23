@@ -1,8 +1,19 @@
 # OVAEL-X
 
+## Approved production implementation
+
+The production path adds PostgreSQL, private versioned Markdown memory, durable background work, and bounded specialist/reviewer subagents. The topic graph is optional. External model spending is disabled in the production template until configured and evaluated.
+
+See [the approved plan](docs/PRODUCTION_MULTI_AGENT_PLAN.md), [operations and restore instructions](docs/implementation/OPERATIONS.md), and [implementation status](docs/implementation/STATUS.md). Production readiness is tracked against measured release gates; historical audit reports below describe their original revisions.
+
+The [on-demand MCP integration guide](docs/implementation/MCP_INTEGRATION.md) covers automatic service/tool selection from learning requests, backend permissions, frontend approval, request-only credentials and connection shutdown. Manual tool selection is available under Advanced. Generic integration is implemented; course/video providers are configured separately. The educational harness has five canonical implementation modules under `backend/src/adaptive_backend/harness/`, with explicit compatibility imports at the previous paths.
+
+
 An adaptive learning engine in which deterministic code makes every teaching decision and AI models act only as bounded, budgeted assistants.
 
 **Version 5.0.0** · Python 3.11+ / FastAPI backend · React 18 + TypeScript + Vite frontend · Research and development release
+
+The [learning logic repair report](docs/reviews/2026-10-23-learning-logic/IMPLEMENTATION_REPORT.md) covers complete source indexing, OCR quality and continuation, versioned chat attachments, conversation context, page corrections, and server-owned assessment evidence. Run the API and durable worker together for multi-batch material processing. Real provider and broader educational quality evaluation remain release gates.
 
 ## Populated OVAEL frontend demo
 

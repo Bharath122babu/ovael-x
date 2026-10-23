@@ -1,8 +1,8 @@
 """Owner-scoped learning receipts and one-call optional summaries."""
 from __future__ import annotations
 from typing import Any
-from .inference import SemanticBudget
-from .models import ModelUnavailable
+from .harness.budget import SemanticBudget
+from .harness.providers import ModelUnavailable
 
 
 def response_text(request: dict[str, Any]) -> str:

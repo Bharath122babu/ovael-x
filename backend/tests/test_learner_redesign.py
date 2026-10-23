@@ -65,12 +65,13 @@ def test_real_http_mcp_discovery_call_and_revocation(settings):
                     assert result.is_error is False
             found = await query_server(base + "/mcp/", token, ("127.0.0.1",))
             assert any(tool["name"] == "get_learning_map" for tool in found["tools"])
-            result = await query_server(base + "/mcp/", token, ("127.0.0.1",), tool="get_learning_map")
+            policy = {'get_learning_map': {'effect': 'read'}}
+            result = await query_server(base + "/mcp/", token, ("127.0.0.1",), tool="get_learning_map", policy=policy)
             assert result["is_error"] is False
             with pytest.raises(ValueError, match="read-only"):
                 await query_server(base + "/mcp/", token, ("127.0.0.1",), tool="begin_teaching_session")
             web.delete("/v1/connections/mcp/" + issued["connection_id"], headers=headers)
-            denied = await query_server(base + "/mcp/", token, ("127.0.0.1",), tool="get_learning_map")
+            denied = await query_server(base + "/mcp/", token, ("127.0.0.1",), tool="get_learning_map", policy=policy)
             assert denied["is_error"] is True
         reachable = web.post("/v1/connections/servers/query", headers=headers, json={"url": base + "/mcp/", "token": token})
         assert reachable.status_code == 200, reachable.text

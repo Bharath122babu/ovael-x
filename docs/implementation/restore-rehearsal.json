@@ -1,0 +1,49 @@
+{
+  "passed": true,
+  "environment": "isolated loopback synthetic Compose stack",
+  "encrypted_objects": 2,
+  "authenticated_decryption": true,
+  "restored_to_new_database": true,
+  "restored_to_new_file_directory": true,
+  "tables": {
+    "users": {
+      "rows": 28,
+      "matches_snapshot": true
+    },
+    "learning_events": {
+      "rows": 0,
+      "matches_snapshot": true
+    },
+    "teaching_turns": {
+      "rows": 50,
+      "matches_snapshot": true
+    },
+    "memory_scopes": {
+      "rows": 2,
+      "matches_snapshot": true
+    },
+    "memory_documents": {
+      "rows": 4,
+      "matches_snapshot": true
+    },
+    "memory_revisions": {
+      "rows": 6,
+      "matches_snapshot": true
+    },
+    "durable_jobs": {
+      "rows": 2,
+      "matches_snapshot": true
+    },
+    "inference_roots": {
+      "rows": 100,
+      "matches_snapshot": true
+    }
+  },
+  "readable_notes": 2,
+  "verified_memory_revision_files": 6,
+  "restore_verification_seconds": 7.14,
+  "limitations": [
+    "Synthetic local restore only; deployment RPO/RTO remain unvalidated.",
+    "No learner deletion occurred after the snapshot; restore-time deletion replay remains a release gate."
+  ]
+}

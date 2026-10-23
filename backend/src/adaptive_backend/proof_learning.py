@@ -177,6 +177,28 @@ class ProofOfLearningService:
         return [self._public(dict(r)) for r in rows]
 
     def record(
+        self, *, event: EvidenceEvent, requested_dimension: str | None,
+        assistance_level: int, persist: bool = True,
+    ) -> dict[str, Any]:
+        import hashlib
+        digest = hashlib.sha256(self.db.dumps([event.model_dump(mode='json'), requested_dimension, assistance_level]).encode()).hexdigest()
+        if not persist:
+            return self._record(event=event, requested_dimension=requested_dimension, assistance_level=assistance_level, persist=False)
+        with self.db.writer_lock, self.db.transaction():
+            prior = self.db.fetchone('SELECT user_id,subject_id,concept_id,metadata_json FROM proof_learning_events WHERE source_event_id=?', (event.event_id,))
+            if prior:
+                metadata = self.db.loads(prior['metadata_json'], {})
+                if (prior['user_id'], prior['subject_id'], prior['concept_id']) != (event.user_id, event.subject_id, event.primary_concept_id) or (metadata.get('request_hash') and metadata['request_hash'] != digest):
+                    raise ValueError('Evidence event ID belongs to a different observation')
+                return metadata.get('result') or self.get(user_id=event.user_id, subject_id=event.subject_id, concept_id=event.primary_concept_id)
+            result = self._record(event=event, requested_dimension=requested_dimension, assistance_level=assistance_level, persist=True)
+            stored = self.db.fetchone('SELECT metadata_json FROM proof_learning_events WHERE source_event_id=?', (event.event_id,))
+            metadata = self.db.loads(stored['metadata_json'], {}) if stored else {}
+            self.db.execute('UPDATE proof_learning_events SET metadata_json=? WHERE source_event_id=?',
+                (self.db.dumps({**metadata, 'request_hash': digest, 'result': result}), event.event_id))
+            return result
+
+    def _record(
         self,
         *,
         event: EvidenceEvent,
@@ -189,8 +211,38 @@ class ProofOfLearningService:
             behavior = ResponseBehavior.model_validate(raw_behavior if isinstance(raw_behavior, dict) else {})
         except ValueError:
             behavior = ResponseBehavior()
-        independent = behavior.hint_count == 0 and behavior.attempt_count == 1 and int(assistance_level) <= 2
+        independent = behavior.hint_count == 0 and behavior.attempt_count == 1 and int(assistance_level) == 0
         dimension = self.classify_dimension(requested=requested_dimension, independent=independent)
+        item_id = event.metadata.get('generated_item_id')
+        item = self.db.fetchone('SELECT owner_user_id,subject_id,concept_id,item_json FROM generated_items WHERE generated_item_id=?', (item_id,)) if item_id else None
+        spec = self.db.loads(item['item_json'], {}) if item else {}
+        if item and (item['subject_id'] != event.subject_id or item['concept_id'] != event.primary_concept_id or item['owner_user_id'] != event.user_id):
+            # Local-first shadow identities may record acquisition, but are never
+            # a route to claiming a different account's verified competence.
+            spec = {}
+        # Measurement eligibility is enforced here as well as in the planner.
+        # A task label is not proof of novelty, delay, or independent performance.
+        if dimension in {'retention', 'transfer'}:
+            previous = self.db.fetchone('SELECT * FROM proof_learning_state WHERE user_id=? AND subject_id=? AND concept_id=?', (event.user_id, event.subject_id, event.primary_concept_id))
+            family = spec.get('task_family') or spec.get('source_question_id')
+            earlier = self.db.fetchall('SELECT metadata_json FROM proof_learning_events WHERE user_id=? AND subject_id=? AND concept_id=?', (event.user_id, event.subject_id, event.primary_concept_id))
+            seen_families = {self.db.loads(r['metadata_json'], {}).get('task_family') for r in earlier}
+            eligible = independent and bool(previous) and bool(family) and family not in seen_families
+            if dimension == 'transfer':
+                eligible = eligible and spec.get('validation_state') == 'generated_validated' and bool((spec.get('validation') or {}).get('transfer_supported')) and bool(spec.get('transfer_context'))
+            if dimension == 'retention' and previous:
+                last = _parse_ts(previous['last_evidence_at'])
+                eligible = eligible and bool(last) and (event.timestamp - datetime.fromisoformat(last)).total_seconds() >= 3 * 86400
+                since = _iso(event.timestamp - timedelta(days=3))
+                exposures = self.db.fetchall("""SELECT t.move_json FROM teaching_turns t JOIN teaching_sessions s ON s.teaching_session_id=t.teaching_session_id
+                    WHERE s.owner_user_id=? AND s.subject_id=? AND t.created_at>? AND t.status='completed' LIMIT 1000""", (event.user_id,event.subject_id,since))
+                if len(exposures) >= 1000 or any(self.db.loads(r['move_json'], {}).get('target_concept_id') == event.primary_concept_id and self.db.loads(r['move_json'], {}).get('action') in {'explain','hint','worked_example','contrast','prerequisite_rewind','summarize'} for r in exposures):
+                    eligible = False
+                starts = self.db.fetchall('SELECT state_json FROM teaching_sessions WHERE owner_user_id=? AND subject_id=? AND created_at>? LIMIT 1000', (event.user_id,event.subject_id,since))
+                if len(starts) >= 1000 or any(self.db.loads(r['state_json'], {}).get('initial_concept') == event.primary_concept_id and self.db.loads(r['state_json'], {}).get('initial_action') in {'explain','hint','worked_example','contrast','prerequisite_rewind','summarize'} for r in starts):
+                    eligible = False
+            if not eligible:
+                dimension = 'independent' if independent else 'acquisition'
         score = event.score
         if score is None and event.correct is not None:
             score = 1.0 if event.correct else 0.0
@@ -318,7 +370,7 @@ class ProofOfLearningService:
                     (
                         str(uuid4()), event.event_id, event.user_id, event.subject_id, event.primary_concept_id,
                         dimension, score, quality, int(independent), int(max(0, min(6, assistance_level))),
-                        self.db.dumps({"activity_type": event.activity_type}), _iso(now),
+                        self.db.dumps({'activity_type': event.activity_type, 'task_family': spec.get('task_family') or spec.get('source_question_id') or event.metadata.get('source_question_id')}), _iso(now),
                     ),
                 )
             except Exception as exc:

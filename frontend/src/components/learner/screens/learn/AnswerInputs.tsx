@@ -103,7 +103,7 @@ export function AnswerInputs({
         <details className="chat-sources-disclosure">
           <summary>
             <BookOpen size={14} />
-            <span>Verified Sources ({move.citations.length})</span>
+            <span>Sources ({move.citations.length})</span>
           </summary>
           <ul>
             {move.citations.map((citation, index) => (

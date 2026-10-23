@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../../api";
 import { RichText } from "./RichText";
 type Reference = {
@@ -10,6 +10,14 @@ type Reference = {
   license: string;
 };
 export function IllustrationPanel({ topic }: { topic: string }) {
+  const [canExplain, setCanExplain] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void api("/v1/health").then((health) => {
+      if (active) setCanExplain(health.illustration_explanation_configured === true);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
   const [query, setQuery] = useState(topic.slice(0, 120)),
     [images, setImages] = useState<Reference[]>([]),
     [selected, setSelected] = useState<Reference | null>(null),
@@ -128,11 +136,12 @@ export function IllustrationPanel({ topic }: { topic: string }) {
           </figcaption>
           <button
             className="secondary-button"
-            disabled={busy}
+            disabled={busy || !canExplain}
             onClick={() => void explain()}
           >
             Explain this image
           </button>
+          {!canExplain && <p>AI image explanation is unavailable. The reference caption and attribution are shown above.</p>}
           {explanation && <RichText markdown={explanation} />}
         </figure>
       )}

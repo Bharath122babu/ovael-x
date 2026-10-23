@@ -1,0 +1,97 @@
+{
+  "long_note": {
+    "status": "ready",
+    "source_chars": 117015,
+    "indexed_chars": 100000,
+    "marker_in_source": true,
+    "marker_in_index": false
+  },
+  "docx_table": {
+    "status": "ready",
+    "paragraph_present": true,
+    "table_present": false
+  },
+  "scan_continuation": {
+    "status": "ready_partial",
+    "ocr_calls": 30,
+    "readable_pages": 30,
+    "legacy_jobs": [
+      {
+        "kind": "document_inspect",
+        "status": "succeeded"
+      },
+      {
+        "kind": "ocr_page_range",
+        "status": "queued"
+      }
+    ],
+    "durable_jobs": 0
+  },
+  "low_confidence_material": {
+    "supplied_confidence": 0.01,
+    "status": "ready",
+    "provenance": {
+      "method": "audit-fake"
+    }
+  },
+  "passage_context": {
+    "marker_in_retrieved_hits": true,
+    "marker_in_model_excerpt": false,
+    "payload_keys": [
+      "action",
+      "concept",
+      "course_learning_brief",
+      "deep_research_synthesis",
+      "difficulty",
+      "external_advisory",
+      "learner_message",
+      "learner_reason",
+      "memory_data_untrusted",
+      "presentation",
+      "teaching_program",
+      "trusted_source_excerpt"
+    ]
+  },
+  "agent_context": {
+    "learner_query": "PASSAGEMARKERFALCON",
+    "objective": "explain: Photosynthesis",
+    "supplied_argument_names": [
+      "budget",
+      "course_id",
+      "objective",
+      "root_id",
+      "subject_id",
+      "user_id"
+    ],
+    "learner_query_forwarded": false
+  },
+  "proof_duplicate_service_call": {
+    "first_mass": {
+      "acquisition": 1.0,
+      "independent": 1.0,
+      "transfer": 0.0,
+      "retention": 0.0,
+      "assisted": 0.0
+    },
+    "replay_mass": {
+      "acquisition": 2.0,
+      "independent": 2.0,
+      "transfer": 0.0,
+      "retention": 0.0,
+      "assisted": 0.0
+    },
+    "caveat": "Direct service replay, not an HTTP turn replay; parent HTTP transaction has separate idempotency protection."
+  },
+  "assisted_retention_service_call": {
+    "retention_mass": 0.714,
+    "retention": 1.0,
+    "caveat": "Direct service call; retention eligibility is not enforced here."
+  },
+  "background_postprocessing": {
+    "initial_status": "uploaded",
+    "worker_processed": true,
+    "final_status": "ready",
+    "source_roles": 0,
+    "learning_objects": 0
+  }
+}

@@ -9,7 +9,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from .config import Settings
 from .schemas import OCRResult
-from .inference import SemanticBudget
+from .harness.budget import SemanticBudget
 
 
 class OCRService:
@@ -45,14 +45,29 @@ class OCRService:
         try:
             import pytesseract
 
+            if language == 'auto':
+                installed = set(pytesseract.get_languages(config=''))
+                language = '+'.join(code for code in ('eng', 'hin') if code in installed)
+                if not language:
+                    raise RuntimeError('Install English or Hindi OCR language data')
+
             prepared = ImageOps.autocontrast(ImageOps.grayscale(normalized))
+            try:
+                orientation = pytesseract.image_to_osd(prepared, output_type=pytesseract.Output.DICT, timeout=10)
+                rotation = int(orientation.get('rotate', 0))
+                if rotation in {90, 180, 270} and float(orientation.get('orientation_conf', 0)) >= 2:
+                    prepared = prepared.rotate(-rotation, expand=True, fillcolor=255)
+            except (RuntimeError, OSError, ValueError):
+                # Sparse pages may not contain enough glyphs for orientation.
+                pass
             if prepared.width < 1600 and prepared.width * prepared.height * 4 <= self.MAX_PIXELS:
                 prepared = prepared.resize((prepared.width * 2, prepared.height * 2), Image.Resampling.LANCZOS)
-            text = pytesseract.image_to_string(prepared, lang=language, config="--psm 6").strip()
+            text = pytesseract.image_to_string(prepared, lang=language, config='--psm 3', timeout=20).strip()
             details = pytesseract.image_to_data(
                 prepared,
                 lang=language,
-                config="--psm 6",
+                config='--psm 3',
+                timeout=20,
                 output_type=pytesseract.Output.DICT,
             )
             confidences = []
@@ -67,7 +82,7 @@ class OCRService:
             # A non-empty local transcription can still be unusably noisy. When
             # the configured vision model is available, let it handle low-quality
             # pages rather than indexing corrupted text as learner material.
-            mimo_ready = bool(self.settings and ((self.settings.mimo_base_url and self.settings.mimo_api_key) or (self.settings.vision_url and self.settings.vision_model)))
+            mimo_ready = bool(self.settings and not self.settings.production and ((self.settings.mimo_base_url and self.settings.mimo_api_key) or (self.settings.vision_url and self.settings.vision_model)))
             if text and (mean_confidence >= 55.0 or not mimo_ready):
                 return OCRResult(text=text, engine="pytesseract", confidence=round(mean_confidence / 100.0, 4) if confidences else None)
         except (ImportError, RuntimeError, OSError):
@@ -75,7 +90,7 @@ class OCRService:
             # local adapter. Fall through to the configured private model route.
             pass
 
-        if self.settings and ((self.settings.mimo_base_url and self.settings.mimo_api_key) or (self.settings.vision_url and self.settings.vision_model)):
+        if self.settings and not self.settings.production and ((self.settings.mimo_base_url and self.settings.mimo_api_key) or (self.settings.vision_url and self.settings.vision_model)):
             if budget is not None and not budget.take("ocr.vision", route="vision_ocr"):
                 raise RuntimeError("OCR model-call budget exhausted")
             return self._mimo_extract(normalized, language)
@@ -84,6 +99,8 @@ class OCRService:
         )
 
     def _mimo_extract(self, image: Image.Image, language: str = "eng") -> OCRResult:
+        if self.settings.production:
+            raise RuntimeError("Remote vision requires a validated media budget adapter. Use local OCR for this deployment.")
         output = io.BytesIO()
         image.save(output, format="JPEG", quality=92, optimize=True)
         encoded = base64.b64encode(output.getvalue()).decode("ascii")

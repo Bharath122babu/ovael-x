@@ -1,0 +1,36 @@
+{
+  "backup": "C:\\Users\\ASUS\\Downloads\\ovael-x-main (1)\\.ovael-backups\\workspace-before-production-20261022T170009Z.zip",
+  "backup_sha256": "edb7a2b9f16189f89c22a7f9ac74cd8f34ca9c2d0a15b4388960ce8443cbb000",
+  "archive": "C:\\Users\\ASUS\\Downloads\\OVAEL-X (1)(1).zip",
+  "archive_sha256": "590d10cdeedabfcf8cc4bd913ddcaf29652d4d19bcdfef50b897405c800fb926",
+  "backend_additions": [
+    "backend\\scripts\\harness_smoke.py",
+    "backend\\tests\\test_harness_v1.py",
+    "backend\\tests\\test_harness_repairs_v2.py",
+    "backend\\src\\adaptive_backend\\drill_runtime.py",
+    "backend\\src\\adaptive_backend\\practice_controller.py",
+    "backend\\src\\adaptive_backend\\sam_extraction.py",
+    "backend\\src\\adaptive_backend\\worker_deadline.py",
+    "backend\\src\\adaptive_backend\\harness_runtime.py",
+    "backend\\src\\adaptive_backend\\evidence_policy.py",
+    "backend\\src\\adaptive_backend\\subject_workspace.py"
+  ],
+  "backend_changes": [
+    "backend\\tests\\test_causal_gap.py",
+    "backend\\tests\\test_bugfix_regressions.py",
+    "backend\\src\\adaptive_backend\\api_v1.py",
+    "backend\\src\\adaptive_backend\\assessment_evidence.py",
+    "backend\\src\\adaptive_backend\\causal_gap.py",
+    "backend\\src\\adaptive_backend\\auth.py",
+    "backend\\src\\adaptive_backend\\memory.py",
+    "backend\\src\\adaptive_backend\\subject_runtime.py",
+    "backend\\src\\adaptive_backend\\app.py",
+    "backend\\src\\adaptive_backend\\database.py",
+    "backend\\src\\adaptive_backend\\semantic.py",
+    "backend\\src\\adaptive_backend\\teaching.py",
+    "backend\\src\\adaptive_backend\\models.py",
+    "backend\\src\\adaptive_backend\\decision.py",
+    "backend\\src\\adaptive_backend\\adaptive.py"
+  ],
+  "frontend_policy": "Preserve current interface and fixes; port needed API/UI features selectively."
+}

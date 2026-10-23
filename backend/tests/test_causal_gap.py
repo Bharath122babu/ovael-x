@@ -39,7 +39,7 @@ def _seed_gap(client: TestClient, user_id: str) -> None:
                     str(uuid4()), session_id, user_id, "BIO", "bio_peroxisome", db.dumps(["bio_peroxisome"]),
                     (now - timedelta(hours=8 - index)).isoformat(), "practice", "text", correct,
                     float(correct), 0.9, None if correct else "lysosome_peroxisome_confusion",
-                    db.dumps({"hint_count": 0, "attempt_count": 1, "transfer": index > 1}),
+                    db.dumps({"hint_count": 0, "attempt_count": 1, "source_question_id": f"verified-peroxisome-{index}", "transfer": index > 1}),
                 ),
             )
         conn.execute(

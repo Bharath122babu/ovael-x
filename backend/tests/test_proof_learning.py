@@ -58,7 +58,7 @@ def test_proof_learning_separates_assisted_and_independent(core):
     assert independent_fail["status"] == "needs_independent_practice"
 
 
-def test_proof_learning_tracks_transfer_retention_and_schedule(core):
+def test_proof_learning_requires_eligible_transfer_and_delayed_retention(core):
     db, _retrieval, memory, _learner = core
     proof = ProofOfLearningService(db)
     session = memory.start_session(user_id="proof-transfer", subject_id="BIO", goal=None, source="system")
@@ -75,7 +75,9 @@ def test_proof_learning_tracks_transfer_retention_and_schedule(core):
         requested_dimension="transfer",
         assistance_level=0,
     )
-    assert transferred["transfer"] == 0.8
+    # A dimension label without a verified novel item is acquisition/independent
+    # evidence, not proof of transfer. The first delayed check is still scheduled.
+    assert transferred["transfer"] == 0.0
     assert transferred["next_retention_check_at"] is not None
 
     retained = proof.record(
@@ -83,8 +85,8 @@ def test_proof_learning_tracks_transfer_retention_and_schedule(core):
         requested_dimension="retention",
         assistance_level=0,
     )
-    assert retained["retention"] == 0.9
-    assert retained["retention_interval_days"] >= 6
+    assert retained["retention"] == 0.0
+    assert retained["retention_interval_days"] == 3
 
 
 def test_cognitive_sovereignty_prefers_minimum_assistance(core):

@@ -5,7 +5,7 @@ import re
 import math
 from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
-from .inference import SemanticBudget
+from .harness.budget import SemanticBudget
 
 Modality = Literal["text", "image", "handwriting", "diagram", "audio", "code", "numeric", "choice", "mixed"]
 

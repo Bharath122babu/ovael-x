@@ -8,6 +8,7 @@ export type LearnerScreen =
   | "connections"
   | "session-history";
 export interface Health {
+  graph_enabled?: boolean;
   status: string;
   product: string;
   version: string;
@@ -32,6 +33,8 @@ export interface LearningLaunch {
   courseId?: string;
   documentId?: string;
   documentName?: string;
+  firstPage?: number;
+  lastPage?: number;
 }
 export interface AuthUser {
   user_id: string;
@@ -80,6 +83,7 @@ export interface LearningMap {
   edges: ConceptEdge[];
 }
 export interface TeachingMove {
+  generated_item_id?: string | null;
   move_id: string;
   action:
     | "explain"
@@ -133,6 +137,9 @@ export interface TeachingSession {
   gap_update?: CausalGapReport;
   pending_turn?: boolean;
   pending_turn_key?: string;
+  attachments?: Array<{ document_id: string; version?: string; first_page?: number; last_page?: number }>;
+  history?: Array<{ who: "learner" | "ovael"; text: string }>;
+  interaction?: "study" | "chat";
 }
 export interface DocumentRecord {
   document_id: string;
@@ -142,6 +149,11 @@ export interface DocumentRecord {
   status: string;
   page_count?: number | null;
   available_pages?: number;
+  usable_pages?: number;
+  review_pages?: number;
+  pending_pages?: number;
+  readiness?: string;
+  outline?: Array<{ page: number; heading: string }>;
   course_id?: string | null;
   course_name?: string | null;
   subject_id?: string | null;

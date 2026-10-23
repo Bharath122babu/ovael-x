@@ -1,0 +1,13 @@
+{
+  "release": "https://github.com/astral-sh/python-build-standalone/releases/tag/20261021",
+  "asset": "cpython-3.15.1+20261021-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+  "sha256": "e7153a9f05921a72f7da1551d3bd374a88c4ffc0bbbea08776ddcb99b787d0f8",
+  "version": [
+    3,
+    15,
+    1,
+    "final",
+    0
+  ],
+  "note": "Old uv default catalog selected beta3; it was not used. Stable release asset independently SHA256-verified; no PATH/bin or registry installation."
+}

@@ -6,6 +6,7 @@ import mimetypes
 import re
 import zipfile
 import io
+import hashlib
 import subprocess
 import tempfile
 import math
@@ -21,6 +22,7 @@ from fastapi import UploadFile
 from .database import Database
 from .jobs import JobService
 from .storage import LocalStorage, StorageError
+from .material_content import epub_order, headings, office_blocks, quality, spans
 
 
 def _now() -> str:
@@ -61,8 +63,19 @@ class _HTMLTextExtractor(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self.parts: list[str] = []
+        self.hidden = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in {'script', 'style', 'head'}:
+            self.hidden += 1
+
+    def handle_endtag(self, tag):
+        if tag in {'script', 'style', 'head'}:
+            self.hidden = max(0, self.hidden-1)
 
     def handle_data(self, data: str) -> None:
+        if self.hidden:
+            return
         value = data.strip()
         if value:
             self.parts.append(value)
@@ -94,6 +107,10 @@ class DocumentService:
         self.max_upload_bytes = max_upload_bytes
         self.max_document_pages = max_document_pages
         self.max_extracted_chars = max_extracted_chars
+        self.queue_work = None
+        self.continuation_work = None
+        self.finalize_content = None
+        self.publication_guard = None
 
     async def upload(
         self,
@@ -102,7 +119,10 @@ class DocumentService:
         upload: UploadFile,
         course_id: str | None = None,
         auto_route: bool = False,
+        language: str = 'eng',
     ) -> dict[str, Any]:
+        if not re.fullmatch(r'[a-zA-Z0-9_+\-]{1,32}', language):
+            raise ValueError('Invalid OCR language')
         if course_id:
             allowed = self.db.fetchone("""SELECT 1 FROM courses c JOIN subjects s ON s.subject_id=c.subject_id
                 WHERE c.course_id=? AND c.owner_user_id=?
@@ -116,7 +136,8 @@ class DocumentService:
         content_type = upload.content_type or mimetypes.guess_type(filename)[0] or "application/octet-stream"
         stored = await self.storage.save_upload(upload, max_bytes=self.max_upload_bytes)
         try:
-            self._validate_signature(self.storage.path_for(stored.storage_key), ext)
+            if self.queue_work is None:
+                self._validate_signature(self.storage.path_for(stored.storage_key), ext)
         except Exception:
             self.storage.delete(stored.storage_key)
             raise
@@ -155,7 +176,11 @@ class DocumentService:
             resource_id=document_id,
             priority=2,
             idempotency_key=f"inspect:{document_id}:v1",
+            payload={'language': language},
         )
+        if self.queue_work is not None:
+            self._enqueue_extraction(user_id,document_id,job['job_id'],auto_route)
+            return self.get(user_id,document_id)
         # Native extraction is deliberately synchronous only for the local release
         # adapter. The durable job record preserves the contract for external workers.
         self.jobs.update(user_id, job["job_id"], status="running", progress=0.1, increment_attempt=True)
@@ -174,8 +199,16 @@ class DocumentService:
         record = self.get(user_id, document_id)
         if record["status"] not in {"failed_retryable", "ready_partial"}:
             raise ValueError("This material does not need processing again")
+        for page in self.db.fetchall('SELECT page_no,provenance_json FROM document_pages WHERE document_id=?', (document_id,)):
+            provenance = self.db.loads(page['provenance_json'], {})
+            if provenance.get('quality') in {'needs_review', 'empty'}:
+                self.db.execute("UPDATE document_pages SET extracted_text='',provenance_json='{}' WHERE document_id=? AND page_no=?", (document_id, page['page_no']))
         job = self.jobs.create(user_id=user_id, kind="document_inspect", resource_id=document_id,
                                priority=2, idempotency_key=f"retry:{document_id}:{uuid4()}")
+        if self.queue_work is not None:
+            self.db.execute("UPDATE documents SET status='uploaded',error_message=NULL WHERE document_id=? AND owner_user_id=?",(document_id,user_id))
+            self._enqueue_extraction(user_id,document_id,job['job_id'],not record.get('course_id'))
+            return self.get(user_id,document_id)
         self.jobs.update(user_id, job["job_id"], status="running", progress=0.1, increment_attempt=True)
         try:
             result = self._native_extract(user_id, document_id, auto_route=not record.get("course_id"))
@@ -206,7 +239,15 @@ class DocumentService:
             )
         return [self._row(r) for r in rows]
 
-    def delete(self, user_id: str, document_id: str) -> None:
+    def delete(self,user_id: str,document_id: str) -> None:
+        if self.queue_work is not None:
+            self.db.execute("""UPDATE durable_jobs SET status='cancelled',lease_token=NULL,lease_until=NULL
+                WHERE user_id=? AND kind='document.ingest' AND payload_json LIKE ? AND status IN ('queued','running')""",
+                (user_id,'%"document_id":"'+document_id+'"%'))
+        with self.db.coordination_lock('document:'+document_id):
+            self._delete_unlocked(user_id,document_id)
+
+    def _delete_unlocked(self, user_id: str, document_id: str) -> None:
         row = self.db.fetchone(
             "SELECT storage_key FROM documents WHERE document_id=? AND owner_user_id=?",
             (document_id, user_id),
@@ -240,8 +281,31 @@ class DocumentService:
             "page_no": page_no,
             "status": row["status"],
             "text": row["extracted_text"],
+            'text_hash': hashlib.sha256(row['extracted_text'].encode()).hexdigest(),
             "provenance": self.db.loads(row["provenance_json"], {}),
         }
+
+    def correct_page(self, user_id, document_id, page_no, *, text, expected_version, expected_hash):
+        import hashlib
+        with self.db.coordination_lock('document:'+document_id):
+            with self.db.transaction():
+                doc = self.get(user_id, document_id)
+                page = self.page(user_id, document_id, page_no)
+                if str(doc['version']) != str(expected_version) or page['text_hash'] != expected_hash:
+                    raise ValueError('Material changed; reload before saving the correction')
+                if not text.strip() or len(text) > min(200000, self.max_extracted_chars):
+                    raise ValueError('Supply readable page text within the correction limit')
+                metadata = quality(text, method='manual_corrected')
+                metadata.update({'previous_text_hash': hashlib.sha256(page['text'].encode()).hexdigest(), 'corrected_by': user_id})
+                self.db.execute('UPDATE document_pages SET extracted_text=?,provenance_json=? WHERE document_id=? AND page_no=?', (text,self.db.dumps(metadata),document_id,page_no))
+                self.db.execute("UPDATE documents SET version=version+1,status='uploaded' WHERE document_id=? AND owner_user_id=?", (document_id,user_id))
+            job = self.jobs.create(user_id=user_id,kind='document_inspect',resource_id=document_id,priority=2,idempotency_key=f'correction:{document_id}:{uuid4()}')
+            if self.queue_work:
+                self._enqueue_extraction(user_id, document_id, job['job_id'], not doc.get('course_id'))
+            else:
+                result = self._extract_locked(user_id,document_id,auto_route=not doc.get('course_id'))
+                self.jobs.update(user_id,job['job_id'],status='succeeded',progress=1.,result=result)
+            return self.get(user_id, document_id)
 
     def route(self, user_id: str, document_id: str) -> dict[str, Any]:
         """Re-detect a material's subject and rebuild its retrieval scope."""
@@ -249,7 +313,20 @@ class DocumentService:
         self._native_extract(user_id, document_id, auto_route=True, force_route=True)
         return self.get(user_id, document_id)
 
-    def _native_extract(
+    def _enqueue_extraction(self,user_id,document_id,legacy_job_id,auto_route,work=None):
+        row=self.db.fetchone("SELECT c.subject_id,d.course_id FROM documents d LEFT JOIN courses c ON c.course_id=d.course_id WHERE d.document_id=? AND d.owner_user_id=?",(document_id,user_id))
+        try:
+            (work or self.queue_work).enqueue(user_id=user_id,subject_id=row['subject_id'] or '',course_id=row['course_id'],
+                kind='document.ingest',key=legacy_job_id,payload={'document_id':document_id,'legacy_job_id':legacy_job_id,'auto_route':auto_route})
+        except ValueError:
+            self.db.execute("UPDATE documents SET status='failed_retryable',error_message='The processing queue is full. Retry later.' WHERE document_id=? AND owner_user_id=?",(document_id,user_id))
+            self.jobs.update(user_id,legacy_job_id,status='failed',error='The processing queue is full. Retry later.')
+
+    def _native_extract(self,user_id,document_id,*,auto_route=False,force_route=False):
+        with self.db.coordination_lock('document:'+document_id):
+            return self._extract_locked(user_id,document_id,auto_route=auto_route,force_route=force_route)
+
+    def _extract_locked(
         self,
         user_id: str,
         document_id: str,
@@ -264,8 +341,11 @@ class DocumentService:
         if not row:
             raise ValueError("Unknown document")
         doc = dict(row)
+        options = self.db.fetchone("SELECT payload_json FROM jobs WHERE resource_id=? AND owner_user_id=? AND kind='document_inspect' ORDER BY created_at LIMIT 1", (document_id,user_id))
+        language = self.db.loads(options['payload_json'], {}).get('language', 'eng') if options else 'eng'
         path = self.storage.path_for(doc["storage_key"])
         ext = Path(doc["filename"]).suffix.lower()
+        self._validate_signature(path,ext)
         pages: list[str] = []
         page_provenance: list[dict[str, Any]] = []
         page_citations: list[str] = []
@@ -289,11 +369,19 @@ class DocumentService:
                 raise ValueError("Document exceeds configured page safety limit")
             total_chars = 0
             used_ocr = False
-            cached_pages = {int(row["page_no"]): str(row["extracted_text"]) for row in self.db.fetchall("SELECT page_no,extracted_text FROM document_pages WHERE document_id=? AND extracted_text<>''", (document_id,))}
+            cached_pages = {int(row['page_no']): dict(row) for row in self.db.fetchall('SELECT page_no,extracted_text,provenance_json FROM document_pages WHERE document_id=?', (document_id,))}
             ocr_pages = 0
             for page_index, page in enumerate(reader.pages):
-                text = cached_pages.get(page_index+1) or page.extract_text() or ""
-                ocr_allowed = not text.strip() and self.ocr and ocr_pages < 30
+                cached = cached_pages.get(page_index+1)
+                previous = self.db.loads(cached['provenance_json'], {}) if cached else {}
+                text = str(cached['extracted_text']) if cached else (page.extract_text() or '')
+                needs_ocr = not text.strip() or (len(text.strip()) < 40 and bool(list(page.images)[:1])) or text.count('\ufffd') > 2
+                ocr_allowed = needs_ocr and self.ocr and ocr_pages < 30 and not previous.get('ocr_attempted')
+                page_meta = previous or quality(text, method='native')
+                if needs_ocr and not previous.get('ocr_attempted'):
+                    page_meta = quality(text, method='pending_ocr', warnings=['weak_native_text'] if text.strip() else [])
+                    page_meta['indexable'] = False
+                    page_meta['quality'] = 'pending'
                 render_attempted = False
                 if ocr_allowed:
                     ocr_pages += 1
@@ -303,23 +391,33 @@ class DocumentService:
                     try:
                         rendered_page = render_pdf_page(path, page_index)
                         render_attempted = True
-                        extracted = self.ocr.extract(rendered_page, language="eng")
+                        extracted = self.ocr.extract(rendered_page, language=language)
                         text = extracted.text
+                        page_meta = quality(text, method=extracted.engine, confidence=extracted.confidence)
                         used_ocr = bool(text.strip()) or used_ocr
                     except (ImportError, ValueError, RuntimeError, OSError):
-                        pass
+                        page_meta = quality(text, method='ocr_failed', warnings=['ocr_unavailable_or_failed'])
+                        page_meta['indexable'] = False
+                        page_meta['quality'] = 'needs_review'
                 if not text.strip() and ocr_allowed and not render_attempted:
                     ocr_parts: list[str] = []
+                    ocr_confidences: list[float] = []
                     for embedded in list(page.images)[:4]:
                         try:
-                            extracted = self.ocr.extract(embedded.data, language="eng")
+                            extracted = self.ocr.extract(embedded.data, language=language)
                             if extracted.text.strip():
                                 ocr_parts.append(extracted.text.strip())
+                                ocr_confidences.append(extracted.confidence if extracted.confidence is not None else 0.)
                         except (ValueError, RuntimeError):
                             continue
                     if ocr_parts:
                         text = "\n\n".join(ocr_parts)
+                        page_meta = quality(text, method='embedded_image_ocr', confidence=min(ocr_confidences), warnings=['layout_not_verified'])
                         used_ocr = True
+                if ocr_allowed:
+                    page_meta['ocr_attempted'] = True
+                page_meta['language'] = language
+                page_provenance.append(page_meta)
                 total_chars += len(text)
                 if total_chars > self.max_extracted_chars:
                     raise ValueError("Document exceeds configured extracted-text safety limit")
@@ -330,7 +428,13 @@ class DocumentService:
             from docx import Document
 
             d = Document(str(path))
-            text = "\n".join(p.text for p in d.paragraphs)
+            text = office_blocks(d)
+            unsupported = []
+            if d.inline_shapes:
+                unsupported.append('embedded_visuals_require_review')
+            if '<m:oMath' in d.element.xml:
+                unsupported.append('equations_require_review')
+            page_provenance.append(quality(text, method='docx', warnings=unsupported))
             if len(text) > self.max_extracted_chars:
                 raise ValueError("Document exceeds configured extracted-text safety limit")
             pages = [text]
@@ -343,14 +447,27 @@ class DocumentService:
             total_chars = 0
             for slide in prs.slides:
                 texts: list[str] = []
-                for shape in slide.shapes:
-                    if hasattr(shape, "text") and shape.text:
+                def shapes_in(shapes):
+                    for shape in shapes:
+                        if hasattr(shape, 'shapes'):
+                            yield from shapes_in(shape.shapes)
+                        else:
+                            yield shape
+                for shape in shapes_in(slide.shapes):
+                    if getattr(shape, 'has_table', False):
+                        texts.extend(' | '.join(cell.text for cell in row.cells) for row in shape.table.rows)
+                    elif hasattr(shape, "text") and shape.text:
                         texts.append(shape.text)
+                if slide.has_notes_slide:
+                    notes = slide.notes_slide.notes_text_frame.text
+                    if notes.strip():
+                        texts.append('Speaker notes:\n' + notes)
                 text = "\n".join(texts)
                 total_chars += len(text)
                 if total_chars > self.max_extracted_chars:
                     raise ValueError("Document exceeds configured extracted-text safety limit")
                 pages.append(text)
+                page_provenance.append(quality(text, method='pptx', warnings=['embedded_visuals_require_review'] if any(getattr(shape, 'shape_type', None) in {3, 13} for shape in slide.shapes) else []))
         elif ext == ".epub":
             try:
                 with zipfile.ZipFile(path) as archive:
@@ -371,7 +488,7 @@ class DocumentService:
                     if len(html_entries) > self.max_document_pages:
                         raise ValueError("EPUB exceeds configured section safety limit")
                     total_chars = 0
-                    for entry in html_entries:
+                    for entry in epub_order(archive):
                         raw_html = archive.read(entry).decode("utf-8", errors="replace")
                         parser = _HTMLTextExtractor()
                         parser.feed(raw_html)
@@ -408,10 +525,19 @@ class DocumentService:
         else:
             if not self.ocr:
                 raise RuntimeError("OCR service is not configured")
-            result = self.ocr.extract(path.read_bytes(), language="eng")
+            result = self.ocr.extract(path.read_bytes(), language=language)
             provenance = result.engine
             pages = [result.text]
+            page_provenance.append(quality(result.text, method=result.engine, confidence=result.confidence))
 
+        for saved in self.db.fetchall('SELECT page_no,extracted_text,provenance_json FROM document_pages WHERE document_id=?', (document_id,)):
+            meta = self.db.loads(saved['provenance_json'], {})
+            index = int(saved['page_no'])-1
+            if meta.get('method') == 'manual_corrected' and index < len(pages):
+                pages[index] = saved['extracted_text']
+                while len(page_provenance) < len(pages):
+                    page_provenance.append({})
+                page_provenance[index] = meta
         combined_text = "\n\n".join(text for text in pages if text.strip())[:24_000]
         routing: dict[str, Any] = {}
         if combined_text and (force_route or (auto_route and not doc.get("course_id"))):
@@ -435,34 +561,48 @@ class DocumentService:
 
         now = _now()
         with self.db.transaction() as conn:
+            if self.publication_guard and not self.publication_guard():
+                raise ValueError('Document processing lease expired or was cancelled')
+            if not conn.execute("SELECT 1 FROM documents WHERE document_id=? AND owner_user_id=?",(document_id,user_id)).fetchone():
+                raise ValueError('Document was deleted during extraction')
             conn.execute("DELETE FROM document_pages WHERE document_id=?", (document_id,))
             conn.execute("DELETE FROM knowledge_chunks WHERE document_id=? AND owner_user_id=?", (document_id, user_id))
             course = conn.execute("SELECT subject_id FROM courses WHERE course_id=? AND owner_user_id=?", (doc["course_id"], user_id)).fetchone() if doc["course_id"] else None
             subject_id = course["subject_id"] if course else None
             for i, text in enumerate(pages, start=1):
-                status = "native_ready" if text.strip() else "ocr_pending"
+                meta = page_provenance[i-1] if i-1 < len(page_provenance) else quality(text, method=provenance)
+                if 'indexable' not in meta:
+                    meta = {**quality(text, method=meta.get('method', provenance), confidence=meta.get('confidence',meta.get('ocr_confidence',meta.get('extraction_confidence')))), **meta}
+                if ext in {'.wav','.mp3','.m4a','.mp4','.webm','.mov'}:
+                    meta['warnings'] = list(dict.fromkeys([*meta.get('warnings', []), 'media_coverage_requires_review']))
+                meta['headings'] = headings(text)
+                meta['source_version'] = str(doc['version'])
+                status = 'native_ready' if meta['indexable'] else ('ocr_pending' if meta.get('quality') == 'pending' else 'needs_review')
                 conn.execute(
                     "INSERT INTO document_pages(document_id,page_no,status,extracted_text,provenance_json,updated_at) VALUES(?,?,?,?,?,?)",
-                    (document_id, i, status, text, self.db.dumps(page_provenance[i-1] if i-1 < len(page_provenance) else {"method": provenance}), now),
+                    (document_id, i, status, text, self.db.dumps(meta), now),
                 )
-                if subject_id and text.strip():
+                if subject_id and text.strip() and meta['indexable']:
                     # Page-sized source chunks are deliberately simple in the local adapter;
                     # future structural chunking can replace them without changing
                     # ownership/provenance semantics.
-                    conn.execute(
+                    for segment, (start, end, content) in enumerate(spans(text)):
+                      conn.execute(
                         """INSERT INTO knowledge_chunks(
                             chunk_id,owner_user_id,course_id,document_id,source_id,subject_id,unit,topic,concept_ids_json,prerequisite_ids_json,difficulty,content_type,content,citation_location,verified,version,created_at
                         ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                         (
-                            f"doc:{document_id}:p:{i}", user_id, doc["course_id"], document_id, document_id, subject_id,
+                            f"doc:{document_id}:p:{i}" + (f":s:{segment}" if segment else ''), user_id, doc["course_id"], document_id, document_id, subject_id,
                             doc["filename"], None,
                             self.db.dumps([routing["focus_concept_id"]]) if routing.get("focus_concept_id") else "[]",
-                            "[]", 0.5, "uploaded_material", text[:100000],
-                            (page_citations[i-1] if i-1 < len(page_citations) else f"{doc['filename']} · page {i}"), 0, str(doc["version"]), now,
+                            "[]", 0.5, "uploaded_material", content,
+                            (page_citations[i-1] if i-1 < len(page_citations) else f"{doc['filename']} · page {i}") + f' · chars {start}–{end}', 0, str(doc["version"]), now,
                         ),
                     )
-            ready_partial = any(text.strip() for text in pages)
-            if ready_partial and all(text.strip() for text in pages):
+            page_rows = conn.execute('SELECT status FROM document_pages WHERE document_id=?', (document_id,)).fetchall()
+            ready_partial = any(r['status'] == 'native_ready' for r in page_rows)
+            warnings_present = any(self.db.loads(r['provenance_json'], {}).get('warnings') for r in conn.execute('SELECT provenance_json FROM document_pages WHERE document_id=?', (document_id,)).fetchall())
+            if ready_partial and all(r['status'] == 'native_ready' for r in page_rows) and not warnings_present:
                 status = "ready"
             elif ready_partial:
                 status = "ready_partial"
@@ -472,16 +612,19 @@ class DocumentService:
                 "UPDATE documents SET status=?,error_message=?,updated_at=? WHERE document_id=?",
                 (status, "No readable text yet. Configure image reading and retry." if status == "failed_retryable" else None, now, document_id),
             )
-        pending_pages = [i for i, text in enumerate(pages, start=1) if not text.strip()]
-        if pending_pages:
-            self.jobs.create(
+            if self.finalize_content and status in {'ready', 'ready_partial'}:
+                self.finalize_content(user_id=user_id, document_id=document_id)
+        pending_pages = [r['page_no'] for r in self.db.fetchall("SELECT page_no FROM document_pages WHERE document_id=? AND status='ocr_pending'", (document_id,))]
+        if pending_pages and (self.queue_work or self.continuation_work) is not None:
+            continuation = self.jobs.create(
                 user_id=user_id,
                 kind="ocr_page_range",
                 resource_id=document_id,
                 priority=2,
                 payload={"document_id": document_id, "page_numbers": pending_pages[: self.max_document_pages]},
-                idempotency_key=f"ocr:{document_id}:v{doc['version']}",
+                idempotency_key=f"ocr:{document_id}:v{doc['version']}:{pending_pages[0]}:{len(pending_pages)}",
             )
+            self._enqueue_extraction(user_id, document_id, continuation['job_id'], auto_route, self.queue_work or self.continuation_work)
         return {"status": status, "pages": len(pages), "ocr_pending_pages": len(pending_pages), "routing": routing}
 
     @staticmethod
@@ -494,7 +637,7 @@ class DocumentService:
     def _extract_media_transcript(self, path: Path, filename: str) -> tuple[list[str], list[dict[str, Any]], list[str]]:
         try:
             probe = subprocess.run(
-                ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
+                ["ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
                 capture_output=True, text=True, timeout=15, check=False,
             )
             duration = float((probe.stdout or "0").strip() or 0.0)
@@ -507,7 +650,7 @@ class DocumentService:
         with tempfile.TemporaryDirectory(prefix="ovael_media_") as tmp:
             output_pattern = str(Path(tmp) / "segment_%04d.wav")
             cmd = [
-                "ffmpeg", "-v", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", "16000",
+                "ffmpeg", "-v", "error", "-protocol_whitelist", "file,pipe", "-i", str(path), "-vn", "-ac", "1", "-ar", "16000",
                 "-f", "segment", "-segment_time", str(segment_seconds), "-reset_timestamps", "1", output_pattern,
             ]
             try:
@@ -558,7 +701,7 @@ class DocumentService:
         with tempfile.TemporaryDirectory(prefix="ovael_frames_") as tmp:
             pattern = str(Path(tmp) / "frame_%04d.jpg")
             cmd = [
-                "ffmpeg", "-v", "error", "-i", str(path),
+                "ffmpeg", "-v", "error", "-protocol_whitelist", "file,pipe", "-i", str(path),
                 "-vf", f"fps=1/{sample_seconds},scale='min(1600,iw)':-2",
                 "-frames:v", str(max_frames), "-q:v", "3", pattern,
             ]
@@ -841,7 +984,7 @@ class DocumentService:
         if ext in {".wav", ".mp3", ".m4a", ".mp4", ".webm", ".mov"}:
             try:
                 proc = subprocess.run(
-                    ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
+                    ["ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
                     capture_output=True, text=True, timeout=15, check=False,
                 )
             except (OSError, subprocess.TimeoutExpired) as exc:
@@ -870,6 +1013,7 @@ class DocumentService:
         focus_concept_id = str(concept_ids[0]) if concept_ids else None
         focus = self.db.fetchone("SELECT name FROM concepts WHERE concept_id=?", (focus_concept_id,)) if focus_concept_id else None
         pages = self.db.fetchone("SELECT count(*) AS total, coalesce(sum(CASE WHEN extracted_text<>'' THEN 1 ELSE 0 END),0) AS available FROM document_pages WHERE document_id=?", (row["document_id"],))
+        page_metadata = [self.db.loads(p['provenance_json'], {}) for p in self.db.fetchall('SELECT provenance_json FROM document_pages WHERE document_id=? ORDER BY page_no', (row['document_id'],))]
         return {
             "document_id": row["document_id"],
             "course_id": row["course_id"],
@@ -883,6 +1027,11 @@ class DocumentService:
             "size_bytes": row["size_bytes"],
             "page_count": pages["total"],
             "available_pages": pages["available"],
+            'usable_pages': sum(p.get('indexable', True) for p in page_metadata),
+            'review_pages': sum(p.get('quality') == 'needs_review' for p in page_metadata),
+            'pending_pages': sum(p.get('quality') == 'pending' for p in page_metadata),
+            'outline': [{'page': i, 'heading': h} for i,p in enumerate(page_metadata,1) for h in p.get('headings', [])][:300],
+            'readiness': 'usable' if row['status'] == 'ready' else ('partial' if row['status'] == 'ready_partial' else 'needs_review' if page_metadata else 'pending'),
             "sha256": row["sha256"],
             "version": row["version"],
             "status": row["status"],
@@ -948,6 +1097,7 @@ class CourseGraphService:
             query=query,
             course_id=course_id,
             force_deep=True,
+            document_ids=document_ids,
         )
         evidence = [
             {

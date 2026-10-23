@@ -1,0 +1,521 @@
+{
+  "date": "2026-10-23",
+  "branch": "codex/edu-harness-learning-logic",
+  "upstream_main_base": "f4ca53dabd8d23a3094ec17e3a838ab2c3338ba1",
+  "backend": {
+    "collected": 346,
+    "passed": 336,
+    "skipped": 10,
+    "failures": 0,
+    "errors": 0,
+    "seconds": 294.395,
+    "databases": [
+      "SQLite",
+      "isolated real PostgreSQL schemas"
+    ],
+    "skip_reason": "Intentional SQLite instances of PostgreSQL-only checks"
+  },
+  "frontend": {
+    "contracts_passed": 45,
+    "lint": "passed",
+    "production_build": "passed",
+    "browser_flows": [
+      "Upload Markdown, resolve its course, attach its version, and teach from its indexed text",
+      "Follow-up reaches the model with the previous explanation and selected source",
+      "Reload restores opted-in server conversation exchanges",
+      "Free-text assessment selects Answer automatically and records a verified score",
+      "Material inspection correction creates a new indexed source version"
+    ],
+    "browser_model": "controlled fixture"
+  },
+  "ocr": {
+    "network_calls": 0,
+    "installed_languages": [
+      "eng",
+      "hin",
+      "osd"
+    ],
+    "cases": [
+      {
+        "case": "clean_print",
+        "normalized_character_difference": 0.0,
+        "confidence": 0.9524,
+        "quality": "usable",
+        "passed": true
+      },
+      {
+        "case": "rotated_print",
+        "normalized_character_difference": 0.0,
+        "confidence": 0.9524,
+        "quality": "usable",
+        "passed": true
+      },
+      {
+        "case": "real_31_page_scan_and_worker_continuation",
+        "initial_usable": 30,
+        "initial_pending": 1,
+        "final_usable": 31,
+        "final_status": "ready",
+        "passed": true
+      }
+    ],
+    "scope": "Synthetic printed English only; Hindi recognition, handwriting, tables and equations are not certified by this smoke."
+  },
+  "image": "sha256:8a44d3b884edb9bb0ccde2ffca7742a6585b35375dca5150c4ca3ea55034f24b",
+  "real_provider_calls": 0,
+  "public_deployment": false,
+  "source_manifest": [
+    {
+      "path": ".github/workflows/checks.yml",
+      "sha256": "f621ba1f408c7f03e8c67d932c79a20e04e4b2a878eb986fb67c6b954d5f602a"
+    },
+    {
+      "path": "backend/Dockerfile",
+      "sha256": "20841dc8b7586449fa91dd13d62683fc5997d8e8e250bd6d84a0ba1a873d7a0d"
+    },
+    {
+      "path": "backend/scripts/backup_stack.py",
+      "sha256": "884be74cdd8a843be15611daf1c7ecd8e5b097634f01db61001b6a512a968151"
+    },
+    {
+      "path": "backend/scripts/check_material_ocr.py",
+      "sha256": "497437db7209335d449c798a414b168936e4c48e53b87076e9d6beb344436787"
+    },
+    {
+      "path": "backend/scripts/harness_smoke.py",
+      "sha256": "146dc7d06a89bd9f2943fd3e383db40c14d64e64ab35f50d5edcf6315ac7a4e0"
+    },
+    {
+      "path": "backend/scripts/migrate_sqlite_to_postgres.py",
+      "sha256": "e10052277f5e78d1a54c87045dfb6c1dd3d41b37cffc3ce497e984679c5dfde1"
+    },
+    {
+      "path": "backend/scripts/run_frontend_demo.py",
+      "sha256": "598b0737155cba7e20899eeac8022591ff6b7b76cf984c875c2c0165b91c9c9b"
+    },
+    {
+      "path": "backend/scripts/staging_load.py",
+      "sha256": "c0c07d97265e0ec5c5969a275209a760bbc58055ca151e6163e2de7bdc7de00d"
+    },
+    {
+      "path": "backend/src/adaptive_backend/access.py",
+      "sha256": "0448390557688008fdeb3a85007d31a2e52b3521025b6e7a485ce9db2b919b4e"
+    },
+    {
+      "path": "backend/src/adaptive_backend/agent_runtime.py",
+      "sha256": "384698f671061d274af24e655a8d9d718d22540ed094e284b252486fb4346c78"
+    },
+    {
+      "path": "backend/src/adaptive_backend/api_v1.py",
+      "sha256": "64b74d82006290d0268558fbccd5a8b3b9a8d0e8fa4d9cc70fd37586beca73d9"
+    },
+    {
+      "path": "backend/src/adaptive_backend/app.py",
+      "sha256": "a5f2eed4269e4e53536b80388598f4077678f5e55f791eb19359c888fc7b0221"
+    },
+    {
+      "path": "backend/src/adaptive_backend/assessment_attempts.py",
+      "sha256": "ed7134811d1e59725c2c9b3993f09f0d593a257cabcb68171e4f5b2f60d848f6"
+    },
+    {
+      "path": "backend/src/adaptive_backend/assessment_evidence.py",
+      "sha256": "17bb579cfb741e4be04ed284ebb318943681009924993eeaedf3cee21c337e04"
+    },
+    {
+      "path": "backend/src/adaptive_backend/auth.py",
+      "sha256": "79577bc87f8838fced770baabbb7402cabbe17388db09a734b45717500d3981f"
+    },
+    {
+      "path": "backend/src/adaptive_backend/backup_crypto.py",
+      "sha256": "71425d70098fb1670023d56487a4cdd84671e6c7b8fa97d062cd03c600edfd41"
+    },
+    {
+      "path": "backend/src/adaptive_backend/budget_ledger.py",
+      "sha256": "a65edbb1a9e381837719bf1cf0325d27d4b255755ed494fe00a4cfaeddfcddae"
+    },
+    {
+      "path": "backend/src/adaptive_backend/causal_gap.py",
+      "sha256": "951575576a45bc02dc7d56ddcd132f5bf4fe18bb579318106b56ac4ba2afd62d"
+    },
+    {
+      "path": "backend/src/adaptive_backend/config.py",
+      "sha256": "2284d168a43bc698e45750be68b5d9ce0d7daafb560737517b071cb489638352"
+    },
+    {
+      "path": "backend/src/adaptive_backend/course_runtime.py",
+      "sha256": "d5a65ad4e3283e44f38ef0af399a63dd581813961565c856743aec0fb092f1de"
+    },
+    {
+      "path": "backend/src/adaptive_backend/curriculum_versions.py",
+      "sha256": "fd6eeef05a0650508d24b1e370d4a43f145c8ce7140eb730e01086713f040049"
+    },
+    {
+      "path": "backend/src/adaptive_backend/database.py",
+      "sha256": "7ba2c6ba2ab5b083ea2fe8f86ab6b2a76059be071c5b811b93a378df86977400"
+    },
+    {
+      "path": "backend/src/adaptive_backend/decision.py",
+      "sha256": "fde4c25d5476bf96a1093e1d255ee80615f9cf2d74e6c35c66f2f0afa37d4448"
+    },
+    {
+      "path": "backend/src/adaptive_backend/document_worker.py",
+      "sha256": "65ec6bb7150764225430e5e96998f696b4e3693e28a410a7b7c9b028ec08e948"
+    },
+    {
+      "path": "backend/src/adaptive_backend/documents.py",
+      "sha256": "a969a367f2c1ffcc75670ff85e737999db34f0a7bce5cda9aeca1149d34abe9b"
+    },
+    {
+      "path": "backend/src/adaptive_backend/drill_runtime.py",
+      "sha256": "0a49e4882035f48d2af47b63d4faebec10f8018befa6584bb4a5a3b417007e0f"
+    },
+    {
+      "path": "backend/src/adaptive_backend/durable_work.py",
+      "sha256": "9fa2c2c162470999448d46b71452effb9fa4904c4cfb68037418639d77ca8d9c"
+    },
+    {
+      "path": "backend/src/adaptive_backend/evidence_policy.py",
+      "sha256": "8cfef5a902b27f34042ab545543d322835aa4992037f85c65892e9441bc511ec"
+    },
+    {
+      "path": "backend/src/adaptive_backend/harness/__init__.py",
+      "sha256": "ff2d0d64c8f0ad7b76d50b30abf0f710b64c4a02b262bf6d167db01bdbe4b28e"
+    },
+    {
+      "path": "backend/src/adaptive_backend/harness/budget.py",
+      "sha256": "afb89fb1ea61c88178739289db81176ebcb7167f9c3a70d55d01f79ea5a1110e"
+    },
+    {
+      "path": "backend/src/adaptive_backend/harness/contracts.py",
+      "sha256": "bc442f4be44b1918dacd95b3a273de96d1a683edb16ca2dec9ff18a6129b716e"
+    },
+    {
+      "path": "backend/src/adaptive_backend/harness/providers.py",
+      "sha256": "16835301fb31307fb08ef94e460dffac22348f7ef6b44b84b57d140f099a7ee7"
+    },
+    {
+      "path": "backend/src/adaptive_backend/harness/runtime.py",
+      "sha256": "c63d1a3c05be9bd9a9d3250243959148cd6bc32881e735592cedd983d81769c8"
+    },
+    {
+      "path": "backend/src/adaptive_backend/harness/tools.py",
+      "sha256": "97f524f2e78fa858aa52fff127a922e135b65c2f955652d475d00236e639fc4f"
+    },
+    {
+      "path": "backend/src/adaptive_backend/harness_runtime.py",
+      "sha256": "f82ad201a7a18303f317bbd547d71d8f92ae3c5d4761edd3cb519fbcf009ca65"
+    },
+    {
+      "path": "backend/src/adaptive_backend/harness_tools.py",
+      "sha256": "dd8aa6349890273179cb4c0f11343e983d26767ea2857b609ce4d12c6c1c7aaf"
+    },
+    {
+      "path": "backend/src/adaptive_backend/illustrations.py",
+      "sha256": "a9755c175a7cafd7fc94759aa252e01fd7bea8f6b8f235f6d01f089debad0e4c"
+    },
+    {
+      "path": "backend/src/adaptive_backend/inference.py",
+      "sha256": "f31d232ddcdf9fe939ba30529978dc1d4f910409e35f7e134edd06dc7a8010a1"
+    },
+    {
+      "path": "backend/src/adaptive_backend/learning_ir.py",
+      "sha256": "1e187b5032a6673e22bcaa980dc851f970b30f65f3e15d7f01d323abf640131a"
+    },
+    {
+      "path": "backend/src/adaptive_backend/learning_transactions.py",
+      "sha256": "f5da1daf84cda8a1624c8591967646e74615dc7bd078c46c34a1eb5a966af834"
+    },
+    {
+      "path": "backend/src/adaptive_backend/markdown_memory.py",
+      "sha256": "d6aae729c99d9918be6ccf7c29edc92093daf8816883a2a58780c716d6271da7"
+    },
+    {
+      "path": "backend/src/adaptive_backend/material_content.py",
+      "sha256": "8fce1563370154e46d922ddc9acf362dce7e57e30b2274c1e8b0eec069a44849"
+    },
+    {
+      "path": "backend/src/adaptive_backend/mcp_api.py",
+      "sha256": "797d463dfbd65ba8b135f4b1c54e8f0dd08c36d6e422e5c8ab4b19c55a9b550f"
+    },
+    {
+      "path": "backend/src/adaptive_backend/mcp_client.py",
+      "sha256": "298fc7621cc694b374873766e5f6ff60b1492bd85ae91d400639b5153bca9ac0"
+    },
+    {
+      "path": "backend/src/adaptive_backend/mcp_workflow.py",
+      "sha256": "99b10254d17e4a02aed33e454eee54d1101ea4ab8460cf58325dbd2e3eb5687b"
+    },
+    {
+      "path": "backend/src/adaptive_backend/memory.py",
+      "sha256": "4935cb90d3e8cfb2b44e729b52f527dbc42151fd3dc446692c4e725755d1a938"
+    },
+    {
+      "path": "backend/src/adaptive_backend/memory_api.py",
+      "sha256": "18580f8be731a6fd8819d2ce4b8d4814eab8ec80231ed535b26364fd738a424d"
+    },
+    {
+      "path": "backend/src/adaptive_backend/model_contracts.py",
+      "sha256": "430604ecd6abc04075a42285c474e4f49282e48672ce7008e051a07dc1a74149"
+    },
+    {
+      "path": "backend/src/adaptive_backend/models.py",
+      "sha256": "8e475e728c3471c3a8867a701d41e5ec480693ba054be60e20d1437f995dd60a"
+    },
+    {
+      "path": "backend/src/adaptive_backend/ocr.py",
+      "sha256": "9d45292f6d9eeb2f3d4d9761d7079d5df6047233bfd9f6705cd3bfc7a062f16c"
+    },
+    {
+      "path": "backend/src/adaptive_backend/operations.py",
+      "sha256": "c4349c312d7cf7323aa2438e3d1b8052966ad6d56cd31a65abfc131d9a886c25"
+    },
+    {
+      "path": "backend/src/adaptive_backend/postgres_database.py",
+      "sha256": "84b0e7b363bb80cc58c6f4a76603aa4ccb1565b15b0b78980155eae0213a5dbf"
+    },
+    {
+      "path": "backend/src/adaptive_backend/practice_controller.py",
+      "sha256": "74585792e433624adbc463285be4982901fa4ad359ed3cb115ecb2457651d4df"
+    },
+    {
+      "path": "backend/src/adaptive_backend/production_schema.py",
+      "sha256": "cd332c32d9846975c1402cb94667278df44543cf948194a2770981ecc9ce81ef"
+    },
+    {
+      "path": "backend/src/adaptive_backend/proof_learning.py",
+      "sha256": "5f0869b3b98cb4ba634f71a807e3073939f9867723dbb16555a733151b4a8954"
+    },
+    {
+      "path": "backend/src/adaptive_backend/provider_http.py",
+      "sha256": "0e834678b2b8b8451dd2a1d65a43f2f386818651bd022387b396489792424d79"
+    },
+    {
+      "path": "backend/src/adaptive_backend/retrieval.py",
+      "sha256": "afed67d85a73bce5839678043168eec4d8e4beadfd39077dcd9a2d03e3f4af85"
+    },
+    {
+      "path": "backend/src/adaptive_backend/rlm.py",
+      "sha256": "b1de573c16717a26b50a2bfc33877317308e0461f6fc0e52e7ef363095becd53"
+    },
+    {
+      "path": "backend/src/adaptive_backend/sam_extraction.py",
+      "sha256": "7d626bdace4ae5070b4f6c9bec329e7646039650c28cc242477937fb7923f634"
+    },
+    {
+      "path": "backend/src/adaptive_backend/schemas.py",
+      "sha256": "5a414f6d3543e184e0bf6b0ae7aef34c4a9c81b685b7f7beb652c23b6e565fa3"
+    },
+    {
+      "path": "backend/src/adaptive_backend/semantic.py",
+      "sha256": "9860ca6c66ff7fc9f438fe52df502cbd09308b90b27edeeb94b1722fafd24712"
+    },
+    {
+      "path": "backend/src/adaptive_backend/speech.py",
+      "sha256": "3155ee951fd054c742ec2400d343f1a3e8ce522314531c771946a480bf525ca6"
+    },
+    {
+      "path": "backend/src/adaptive_backend/study_review.py",
+      "sha256": "f08bd64e95036e145aff7e3c3e4eab3ef8975bb7c4c3a7ec64d4dc237def3b88"
+    },
+    {
+      "path": "backend/src/adaptive_backend/subject_runtime.py",
+      "sha256": "345c0a104c0ce8991f2a937518879dea043b80d059e815a8223f194f68c2fdd8"
+    },
+    {
+      "path": "backend/src/adaptive_backend/subject_workspace.py",
+      "sha256": "f5199310a93948d294ede5aad8a2e51667e3f30f3c9ce63129ec68b521b7b940"
+    },
+    {
+      "path": "backend/src/adaptive_backend/teaching.py",
+      "sha256": "22a8e363ef91a76287ec7be9866a8dd7ae0240a697fd9aa33afd94330be6a4f7"
+    },
+    {
+      "path": "backend/src/adaptive_backend/teaching_context.py",
+      "sha256": "73771ba2dc656664fe77f15476842557f3348105c7eb300d2f0b4aae64c37fc1"
+    },
+    {
+      "path": "backend/src/adaptive_backend/turn_runtime.py",
+      "sha256": "548c3966595b8af9bbfc89304973fc2d988601c56f92e0d52dfaf6d243fa9db4"
+    },
+    {
+      "path": "backend/src/adaptive_backend/worker.py",
+      "sha256": "2e49fa8a7915a18b95a3406da0ff69503e838a0e4236b7bc715e080cec5c6979"
+    },
+    {
+      "path": "backend/src/adaptive_backend/worker_deadline.py",
+      "sha256": "1045e38431741b489e3758d11194d28f2301d5fe1cca648d903eda5e6bc18a7f"
+    },
+    {
+      "path": "backend/src/adaptive_backend/worker_health.py",
+      "sha256": "c2bde35b13d8f2dcf2907e98ff1535c9550acc1fd869891d86a3d6744073d1e4"
+    },
+    {
+      "path": "backend/tests/learning_browser_fixture.py",
+      "sha256": "16ecf90c86fb87b5ad93e04959615272d3d878163cb34603731110c47ec317a4"
+    },
+    {
+      "path": "backend/tests/mcp_browser_fixture.py",
+      "sha256": "284b4028da03eabea065192db674d1aeb2052841fd37d5848ab412648713a14d"
+    },
+    {
+      "path": "backend/tests/test_bugfix_regressions.py",
+      "sha256": "4481228686757b5d5cd853e36e33318ae37d8bac9bb010c4e92100654055be3b"
+    },
+    {
+      "path": "backend/tests/test_causal_gap.py",
+      "sha256": "6e525519b6ec6e7cc84ee8e35b51bfc4d7812b5fe37b56d1f64a7b118ffc65f5"
+    },
+    {
+      "path": "backend/tests/test_harness_capabilities.py",
+      "sha256": "d0c18723f08707b69739699bff4eba30c581ac62cc0b8d6cae8ed87093859a40"
+    },
+    {
+      "path": "backend/tests/test_harness_repairs_v2.py",
+      "sha256": "48dfa7fe19bfd01ab43450968903ffa747ad14b60d61630b68978accdb0277e2"
+    },
+    {
+      "path": "backend/tests/test_harness_v1.py",
+      "sha256": "18a1681d5480b7994f1c781bf8feec33fec1e22daf263906a4a091c43c50607f"
+    },
+    {
+      "path": "backend/tests/test_learner_redesign.py",
+      "sha256": "69e7a941984866989bdd34747d21c4600f4b865f6204b66f541279cd1f0c419b"
+    },
+    {
+      "path": "backend/tests/test_learning_logic_repairs.py",
+      "sha256": "e4a38cbc8f85a795e5438e4d0895c6de07fdaad5d507b3c3a806fcaa52c6d801"
+    },
+    {
+      "path": "backend/tests/test_mcp_workflow.py",
+      "sha256": "c892cdbf0c32ca7e486dbe2272453b57893f9b26cd00fa371d5c405047be46dc"
+    },
+    {
+      "path": "backend/tests/test_migration_and_backup.py",
+      "sha256": "a9ac0e096f430eb6c0906f0ab121a8102f2ff8cc92f3d4345777fee757915e14"
+    },
+    {
+      "path": "backend/tests/test_october_backend_regressions.py",
+      "sha256": "013138c91c2cc8c6a390e8d706c5d88bfc9af44d68fb5ee13af092f9354006b8"
+    },
+    {
+      "path": "backend/tests/test_postgres_release_contracts.py",
+      "sha256": "c28f55aa5d20101e0f37032ec2773f41c1a276f833d962e2f54af5b697c9db35"
+    },
+    {
+      "path": "backend/tests/test_production_journey.py",
+      "sha256": "fe65b1d0a9f703e286d3cb5ef1a07047f73e3328546a150a42a2a0107266e712"
+    },
+    {
+      "path": "backend/tests/test_production_memory.py",
+      "sha256": "fa3306d174eedc30bc92b558e16731d1c8d44dd6ad13bad8108e26693f20be7c"
+    },
+    {
+      "path": "backend/tests/test_proof_learning.py",
+      "sha256": "0265ed9a926833b96207baf782244c94a2f397b07ef48aabba9fdb9a0a893413"
+    },
+    {
+      "path": "backend/tests/test_release_core.py",
+      "sha256": "7770e7ea0f1e0a751b8abc17a6234cc3535e351531fbb647ef3f36136b60e7a3"
+    },
+    {
+      "path": "frontend/src/api.ts",
+      "sha256": "09cb9dd7363e280666659b83a6173ce7f52798d0830f55ea429245e00738804a"
+    },
+    {
+      "path": "frontend/src/api/client.ts",
+      "sha256": "b04d3ce4e31d5ad0bde3befabcd5301b8deeee5b8763cd519e891574c827cdff"
+    },
+    {
+      "path": "frontend/src/api/mcp.ts",
+      "sha256": "a0d7d0f0568c61f043587bd34f53b61ba9a6ac4a4a19fffb6dfb7e4f9e8be965"
+    },
+    {
+      "path": "frontend/src/api/memory.ts",
+      "sha256": "0cad105ebcfd657a082167585ce07f2a37cdcf75d9eb18bad1c82c5ebf146283"
+    },
+    {
+      "path": "frontend/src/components/content/IllustrationPanel.tsx",
+      "sha256": "0e636411926d3286f7de0a26ef79497a8222cb3dfa6c73bc6d294ee212f9bfdd"
+    },
+    {
+      "path": "frontend/src/components/learner/screens/ConnectionsScreen.tsx",
+      "sha256": "c5959674c196b28e24f31308081d20ae1a5b65e9a5fe7c6ef38d5af09e4a2f1b"
+    },
+    {
+      "path": "frontend/src/components/learner/screens/ExternalMcpPanel.tsx",
+      "sha256": "7ee2e71edb532bb2af59d94a22fde9cd22f2477256e79821c0d987476519d57f"
+    },
+    {
+      "path": "frontend/src/components/learner/screens/LearnScreen.tsx",
+      "sha256": "315f78d57b3983330356b6f3853daafbc5099a9cd7d6f3937b79e6dc8a0f3d80"
+    },
+    {
+      "path": "frontend/src/components/learner/screens/MaterialsScreen.tsx",
+      "sha256": "4094310e5af207309cf883bad572e643bdc78596444d3c40b1ce1386b666b6e6"
+    },
+    {
+      "path": "frontend/src/components/learner/screens/MemoryScreen.tsx",
+      "sha256": "32c23f65420645319832e8e18986b30d7c00afd1a6ae98491b73e58c33d7db48"
+    },
+    {
+      "path": "frontend/src/components/learner/screens/ProgressScreen.tsx",
+      "sha256": "82e29507b8a87b28dca3548f2608a5b3d77852bd67542a56cdf7d5d917db5427"
+    },
+    {
+      "path": "frontend/src/components/learner/screens/learn/AnswerInputs.tsx",
+      "sha256": "f6c04222e57a782dd59416826f10e3b7f3bbe77cd8eeb32a080f0d8f58192f81"
+    },
+    {
+      "path": "frontend/src/components/learner/screens/learn/Composer.tsx",
+      "sha256": "13a4812dc3d112ca0c33d44f0977b24e24119d47f69f3607c346688439540b57"
+    },
+    {
+      "path": "frontend/src/components/learner/screens/materials/MaterialInspectorModal.tsx",
+      "sha256": "2b19303c9bd11801afb362e3e83022fdee198aa68205308d455f74eedb633c75"
+    },
+    {
+      "path": "frontend/src/components/learner/screens/materials/MaterialUploadZone.tsx",
+      "sha256": "bb038309ffe4eacc0707d8ae69ade76163ac392ea1f27a59af7254194b86a3dc"
+    },
+    {
+      "path": "frontend/src/components/learner/screens/settings/PersonalizationTab.tsx",
+      "sha256": "f3265ce962e2ddeab65bcc698070fe31ee117cbe310c458bd95042a5a434cc43"
+    },
+    {
+      "path": "frontend/src/context/TeachingContext.tsx",
+      "sha256": "9f06366879119bb6894ed5b30e50ccfa57fb78cb8dd285ec4f7dec0e783c272b"
+    },
+    {
+      "path": "frontend/src/style.css",
+      "sha256": "63499d259eab2d0d6c7ba26ab7f804281396270ce0290f888b6f8022d5e02787"
+    },
+    {
+      "path": "frontend/src/styles/09-memory.css",
+      "sha256": "c9b8bbd6d1e2c3c8eee775d1d4ace764e7f8ed02167affc08bc9a84703e8f7bd"
+    },
+    {
+      "path": "frontend/src/types.ts",
+      "sha256": "cbefe6e44919d2f6e53520d126f96d4d9edd657ff191df7cc84887960d54dc53"
+    },
+    {
+      "path": "frontend/tests/learning-logic.e2e.cjs",
+      "sha256": "89252824575868d2e9b0ff62a66ebf9a4f2c4d9fa680997f0a5972170f60f6f2"
+    },
+    {
+      "path": "frontend/tests/learning-vite.config.mjs",
+      "sha256": "3367a20d2fc9fc6e3979a49079dfb2542278f42538501aa49694ffe20ec86d58"
+    },
+    {
+      "path": "frontend/tests/mcp-vite.config.mjs",
+      "sha256": "27142833a79c2690042656fafd85508cc2ccea1f392d29818d4940708905b56e"
+    },
+    {
+      "path": "frontend/tests/mcp-workflow.e2e.cjs",
+      "sha256": "544d3b3a69ba5126a7d194a51497e6608f9c04b4f1f109303590884fc200c951"
+    },
+    {
+      "path": "frontend/tests/production-memory.e2e.cjs",
+      "sha256": "4e65a9cd066f97d663df807d006b7ce66b0e40dd56cdd54dac9cca498e76f6a6"
+    }
+  ]
+}

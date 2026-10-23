@@ -66,7 +66,7 @@ export function MaterialUploadZone({
             </div>
             <div>
               <h3>{uploading ? "Uploading & Analyzing Document…" : "Drop study files here or browse"}</h3>
-              <p>Supports textbooks, lecture slides, scanned notes, voice recordings, and videos (up to 50 MB).</p>
+              <p>Upload textbooks, lecture slides, and printed scans (up to 50 MB). Audio and video require a configured adapter; uncertain handwriting and diagrams need review.</p>
             </div>
           </div>
 
@@ -138,7 +138,7 @@ export function MaterialUploadZone({
           <span className="format-tag">DOCX & EPUB</span>
           <span className="format-tag">PPTX Slides</span>
           <span className="format-tag">Markdown & TXT</span>
-          <span className="format-tag">Handwritten Notes (OCR)</span>
+          <span className="format-tag">Printed scans (OCR)</span>
           <span className="format-tag">Audio Lectures (STT)</span>
           <span className="format-tag">Video Transcripts</span>
         </div>
@@ -174,7 +174,9 @@ export function MaterialUploadZone({
                 {ocrResult.preview ||
                   (["ready", "ready_partial"].includes(ocrResult.document.status)
                     ? `Indexed material: ${ocrResult.document.focus_concept_name || "source reading"}. ${ocrResult.document.status === "ready_partial" ? "Some pages need review." : ""}`
-                    : "Could not read this file. Check image or speech setup in Settings, then retry processing.")}
+                    : ["uploaded", "processing"].includes(ocrResult.document.status)
+                      ? "Your file is saved and queued for background processing. This view updates automatically."
+                      : "Could not read this file. Check image or speech setup in Settings, then retry processing.")}
               </p>
             </div>
           </div>

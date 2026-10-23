@@ -6,7 +6,8 @@ import hashlib
 
 
 class SessionLocks:
-    def __init__(self):
+    def __init__(self, db=None):
+        self.db = db
         self._guard = Lock()
         self._locks = WeakValueDictionary()
 
@@ -18,7 +19,11 @@ class SessionLocks:
                 lock = RLock()
                 self._locks[session_id] = lock
         with lock:
-            yield
+            if self.db is not None:
+                with self.db.coordination_lock("teaching-session:" + session_id):
+                    yield
+            else:
+                yield
 
 
 def request_hash(db, turn, submission):

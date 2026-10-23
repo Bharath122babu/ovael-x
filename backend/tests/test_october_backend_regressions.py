@@ -248,7 +248,7 @@ def test_budget_slot_sends_one_provider_request(app, status):
             return httpx.Response(status, request=httpx.Request('POST', url))
     frame = DecisionFrame(target_concept_id='binary_search', target_difficulty=.5, action='explain', learner_reason='test')
     budget = SemanticBudget(1)
-    with patch('adaptive_backend.models.httpx.Client', FakeClient):
+    with patch('adaptive_backend.harness.providers.httpx.Client', FakeClient):
         result = s.semantic.explain(frame=frame, budget=budget, concept_name='Binary search', subject_id='DSA', course_id=None, source_excerpt='')
     assert result is None
     assert budget.used == 1 and len(requests) == 1
@@ -446,10 +446,10 @@ def test_v7_upgrade_preserves_rows_and_creates_backup(app):
     _legacy_database(s)
     upgraded = Database(s.settings.db_path)
     upgraded.initialize()
-    assert upgraded.fetchone('PRAGMA user_version')[0] == 8
+    assert upgraded.fetchone('PRAGMA user_version')[0] == 10
     row = upgraded.fetchone('SELECT * FROM teaching_sessions WHERE teaching_session_id=?', (sid,))
     assert row['version'] == 0 and row['pending_turn_id'] is None
-    backups = list(s.settings.db_path.parent.glob(s.settings.db_path.name+'.pre-v8-*.bak'))
+    backups = list(s.settings.db_path.parent.glob(s.settings.db_path.name+'.pre-v10-*.bak'))
     assert len(backups) == 1
     with sqlite3.connect(backups[0]) as backup:
         assert backup.execute('PRAGMA user_version').fetchone()[0] == 7

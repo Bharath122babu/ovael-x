@@ -47,6 +47,9 @@ def _build_demo(path:Path):
         for sid,name in [('DSA','Data Structures & Algorithms'),('BIO','Cell Biology'),('PROG','Programming Foundations'),('MATH','Mathematical Thinking')]:
             courses[sid]=post('/v1/courses',json={'name':name,'subject_id':sid,'course_kind':'personal','description':'Synthetic demonstration course'})
         ai=post('/v1/courses',json={'name':'AI Judgment','subject_name':'AI Judgment','course_kind':'personal','description':'Practice verification, privacy, fairness, and disclosure.'})
+        # This disposable demo explicitly approves its reviewed synthetic pack.
+        # Real material-led courses keep external question banks disabled.
+        services.course_intelligence.update_constitution(user_id=uid,course_id=ai['course_id'],policy={'external_sources_allowed':True})
         items=json.loads((ROOT/'demo'/'ai_judgment_questions.json').read_text(encoding='utf-8'))['items']
         sid=ai['subject_id'];ids={d:f"{sid}:{d}" for d in ['verification','privacy','fairness','disclosure']}
         services.subjects.upsert_pack(SubjectPackIn.model_validate({'subject_id':sid,'name':'AI Judgment','concepts':[{'concept_id':cid,'name':domain.capitalize()} for domain,cid in ids.items()],'questions':[{'question_id':f"{sid}:{item['id']}",'primary_concept_id':ids[item['domain']],'stem':item['question'],'answer_type':'mcq','answer_key':item['answer'],'difficulty':0.35,'metadata':{'options':item['options'],'explanation':item['explain'],'curriculum_source':'competition-package-reviewed-selection'}} for item in items]}))

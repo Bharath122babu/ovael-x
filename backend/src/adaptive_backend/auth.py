@@ -46,6 +46,7 @@ class AuthService:
     def __init__(self, db: Database, settings: Settings):
         self.db = db
         self.settings = settings
+        self.markdown = None
         self._ph = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=4)
         # Never fall back to a predictable signing secret. If no secret is
         # configured, use a process-local random key. This keeps local development
@@ -389,6 +390,8 @@ class AuthService:
             if engine_id.startswith(f"lf:{user_id}:"):
                 shadow_user_ids.add(engine_id)
         with self.db.transaction() as conn:
+            if self.markdown is not None:
+                self.markdown.revoke(user_id)
             # Learning/event data. Session deletion cascades events, interventions
             # and summaries; remaining derived/compacted tables are explicit.
             conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
@@ -401,6 +404,15 @@ class AuthService:
             conn.execute("DELETE FROM proof_learning_events WHERE user_id=?", (user_id,))
             conn.execute("DELETE FROM proof_learning_state WHERE user_id=?", (user_id,))
             conn.execute("DELETE FROM learning_ir_objects WHERE owner_user_id=?", (user_id,))
+            conn.execute("DELETE FROM subject_workspaces WHERE user_id=?", (user_id,))
+            conn.execute("DELETE FROM harness_drill_runs WHERE user_id=?", (user_id,))
+            conn.execute("DELETE FROM harness_worker_runs WHERE user_id=?", (user_id,))
+            conn.execute("DELETE FROM harness_concept_proposals WHERE owner_user_id=?", (user_id,))
+            conn.execute("UPDATE durable_jobs SET status='cancelled',lease_token=NULL,lease_until=NULL,payload_json='{}',result_json='{}' WHERE user_id=? AND kind!='memory.purge'",(user_id,))
+            conn.execute("DELETE FROM inference_roots WHERE user_id=?",(user_id,))
+            conn.execute("DELETE FROM mcp_invocations WHERE user_id=?",(user_id,))
+            conn.execute("DELETE FROM mcp_connection_leases WHERE user_id=?",(user_id,))
+            conn.execute("DELETE FROM harness_graph_proposals WHERE owner_user_id=?", (user_id,))
             conn.execute("DELETE FROM privacy_settings WHERE user_id=?", (user_id,))
             for shadow_id in shadow_user_ids:
                 conn.execute("DELETE FROM sessions WHERE user_id=?", (shadow_id,))

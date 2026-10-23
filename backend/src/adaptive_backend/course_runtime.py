@@ -57,6 +57,21 @@ class CourseIntelligenceService:
         self.documents = documents
         self.ir = LearningIRCompiler(db)
 
+    def finalize_document(self, *, user_id: str, document_id: str) -> None:
+        """One transactional projection for direct, queued, retry and import paths."""
+        doc = self.db.fetchone('SELECT course_id FROM documents WHERE document_id=? AND owner_user_id=?', (document_id, user_id))
+        if not doc:
+            raise ValueError('Document was deleted before publication')
+        if doc['course_id']:
+            self.db.execute("""INSERT INTO document_source_roles(course_id,document_id,owner_user_id,authority,explanation_weight,notes,updated_at)
+                VALUES(?,?,?,'canonical',0.75,'',?) ON CONFLICT(course_id,document_id) DO NOTHING""",
+                (doc['course_id'], document_id, user_id, _now()))
+        self.compile_document_ir(user_id=user_id, document_id=document_id)
+        for link in self.db.fetchall('SELECT course_id FROM course_personal_sources WHERE learner_user_id=? AND document_id=? AND active=1', (user_id, document_id)):
+            self._course_access(user_id, link['course_id'])
+            self.compile_document_ir(user_id=user_id, document_id=document_id, linked_course_id=link['course_id'])
+            self._index_personal_source_for_course(user_id=user_id, course_id=link['course_id'], document_id=document_id)
+
     def _course_access(self, user_id: str, course_id: str) -> tuple[dict[str, Any], str]:
         row = self.db.fetchone(
             """SELECT c.*, CASE WHEN c.owner_user_id=? THEN 'owner' ELSE 'learner' END AS access_role
@@ -193,7 +208,9 @@ class CourseIntelligenceService:
         if not doc:
             raise ValueError("Unknown personal document")
         if doc["course_id"]:
-            raise ValueError("Only personal unassigned documents can be linked to a teacher course")
+            origin = self.db.fetchone('SELECT owner_user_id,course_kind FROM courses WHERE course_id=?', (doc['course_id'],))
+            if not origin or origin['owner_user_id'] != user_id or origin['course_kind'] != 'personal':
+                raise ValueError('Only private personal documents can be linked to a teacher course')
         now = _now()
         self.db.execute(
             """INSERT INTO course_personal_sources(course_id,learner_user_id,document_id,usage_role,active,created_at,updated_at)
@@ -241,19 +258,23 @@ class CourseIntelligenceService:
         now = _now(); count = 0
         for page in pages:
             text = str(page["extracted_text"] or "").strip()
-            if not text:
+            provenance = self.db.loads(page['provenance_json'], {})
+            if not text or not provenance.get('indexable', True):
                 continue
-            page_no = int(page["page_no"]); count += 1
-            self.db.execute(
+            from .material_content import spans
+            page_no = int(page["page_no"])
+            for segment, (start, end, content) in enumerate(spans(text)):
+              count += 1
+              self.db.execute(
                 """INSERT INTO knowledge_chunks(
                     chunk_id,owner_user_id,course_id,document_id,source_id,subject_id,unit,topic,
                     concept_ids_json,prerequisite_ids_json,difficulty,content_type,content,
                     citation_location,verified,version,created_at
                 ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
-                    f"personal:{course_id}:{document_id}:p:{page_no}", user_id, None, document_id, document_id,
+                    f"personal:{course_id}:{document_id}:p:{page_no}:s:{segment}", user_id, None, document_id, document_id,
                     course["subject_id"], "Personal learner source", None, "[]", "[]", 0.5,
-                    "personal_uploaded_material", text[:100000], f"personal source · page {page_no}", 0, "1", now,
+                    'personal_uploaded_material', content, f'personal source · page {page_no} · chars {start}–{end}', 0, str(provenance.get('source_version', '1')), now,
                 ),
             )
         return count

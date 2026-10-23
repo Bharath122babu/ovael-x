@@ -1,0 +1,19 @@
+{
+  "date": "2026-10-23",
+  "network": "fully replaced by unittest.mock; no outbound HTTP or paid service used",
+  "probe": "illustrations.explain_illustration with production=True and live_models_enabled=False",
+  "result": "Model POST was attempted through the mock despite disabled live models; shared gateway/root budget was not used.",
+  "confirmed_release_blocker": true,
+  "operations": [
+    {
+      "operation": "mock_image_download"
+    },
+    {
+      "operation": "mock_vision_model_post"
+    }
+  ],
+  "source": [
+    "backend/src/adaptive_backend/illustrations.py:25",
+    "backend/src/adaptive_backend/api_v1.py:1206"
+  ]
+}

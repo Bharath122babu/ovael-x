@@ -383,7 +383,7 @@ export function Composer({
                       <ScanText size={16} />
                       <div>
                         <strong>Answer from an image</strong>
-                        <small>Extract handwritten text / diagrams</small>
+                        <small>Review extracted text; diagrams need verification</small>
                       </div>
                     </button>
                     <button

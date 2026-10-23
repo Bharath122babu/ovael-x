@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="13" time="10.676" timestamp="2026-10-23T17:00:58.430281+05:30" hostname="AIMGOD007"><testcase classname="tests.test_mcp_workflow" name="test_catalog_manual_action_and_single_use[sqlite]" time="0.926" /><testcase classname="tests.test_mcp_workflow" name="test_authorization_arguments_expiry_schema_and_cancellation[sqlite]" time="1.838" /><testcase classname="tests.test_mcp_workflow" name="test_ambiguous_failure_is_not_retried[sqlite]" time="0.793" /><testcase classname="tests.test_mcp_workflow" name="test_model_proposes_only_and_uses_one_shared_budget[sqlite]" time="0.672" /><testcase classname="tests.test_mcp_workflow" name="test_injected_unknown_tool_and_invalid_arguments_never_execute[sqlite]" time="0.794" /><testcase classname="tests.test_mcp_workflow" name="test_cancelled_network_context_closes_and_concurrent_approval_sends_once[sqlite]" time="0.655" /><testcase classname="tests.test_mcp_workflow" name="test_schema_and_policy_fail_closed" time="0.001" /><testcase classname="tests.test_mcp_workflow" name="test_actual_http_create_tool_runs_only_after_approval" time="0.922"><failure message="TypeError: 'NoneType' object is not subscriptable">settings = Settings(db_path=WindowsPath('C:/Users/ASUS/AppData/Local/Temp/pytest-of-ASUS/pytest-326/test_actual_http_create_tool_...cost_micros=10000000, global_daily_cost_micros=100000000, live_turn_timeout_seconds=45, background_timeout_seconds=120)
+
+    def test_actual_http_create_tool_runs_only_after_approval(settings):
+        from mcp.server.mcpserver import MCPServer
+        from mcp.server.transport_security import TransportSecuritySettings
+        from fastapi import FastAPI
+        server=MCPServer('Synthetic course provider')
+        calls=[]
+        @server.tool()
+        def create_course(topic: str) -&gt; dict:
+            calls.append(topic)
+            return {'job_id':'local-course-1','status':'draft'}
+        transport=server.streamable_http_app(streamable_http_path='/',stateless_http=True,json_response=True,
+            transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
+        @asynccontextmanager
+        async def lifespan(app):
+            async with server.session_manager.run(): yield
+        remote=FastAPI(lifespan=lifespan)
+        remote.mount('/mcp',transport)
+        with live_app(remote) as base:
+            url=base+'/mcp/'
+            policy={url:{'create_course':{'effect':'create','description':'Create a synthetic course draft.'}}}
+            app=create_app(replace(settings,mcp_allowed_hosts=('127.0.0.1',),mcp_tool_policy_json=json.dumps(policy)))
+            with TestClient(app) as web:
+                _,headers=auth(web)
+                response=web.post('/v1/connections/servers/prepare',headers=headers,json={'url':url,'tool':'create_course','arguments':{'topic':'Cell biology'}})
+                assert response.status_code==200,response.text
+                plan=response.json()
+                assert calls==[]
+                response=run(web,headers,plan)
+                assert response.status_code==200,response.text
+                assert calls==['Cell biology']
+&gt;               assert response.json()['structured_content']['job_id']=='local-course-1'
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E               TypeError: 'NoneType' object is not subscriptable
+
+tests\test_mcp_workflow.py:199: TypeError</failure></testcase><testcase classname="tests.test_harness_capabilities" name="test_persisted_capabilities_scope_file_ids_and_role[sqlite]" time="1.745" /><testcase classname="tests.test_harness_capabilities" name="test_registry_fences_source_changes_pause_and_completed_tasks[sqlite]" time="0.942" /><testcase classname="tests.test_harness_capabilities" name="test_production_vision_cannot_bypass_budget_even_with_credentials[False]" time="0.001" /><testcase classname="tests.test_harness_capabilities" name="test_production_vision_cannot_bypass_budget_even_with_credentials[True]" time="0.001" /><testcase classname="tests.test_harness_capabilities" name="test_development_vision_missing_configuration_still_explains_unavailability" time="0.003" /></testsuite></testsuites>

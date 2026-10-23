@@ -1,0 +1,101 @@
+{
+  "date": "2026-10-23",
+  "scope": "Approved generic on-demand educational MCP integration; providers intentionally configured later",
+  "backend": {
+    "tests": 311,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 10,
+    "passed": 301,
+    "seconds": 247.696
+  },
+  "new_targeted_contracts": {
+    "tests": 23,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "passed": 23,
+    "seconds": 26.389
+  },
+  "frontend": {
+    "contracts_passed": 45,
+    "lint": "passed",
+    "typescript_vite_build": "passed",
+    "build_warning": "Existing large vendor/Mermaid chunks"
+  },
+  "browser": {
+    "passed": true,
+    "steps": [
+      "Discovery closes its connection; no idle MCP session",
+      "Prompt proposes only; explicit approval sends once; script markup remains inert",
+      "Returned draft explicitly imported as study material",
+      "Stopping a call closes locally, records unknown outcome and never repeats the remote job"
+    ],
+    "pageErrors": [],
+    "provider": "synthetic loopback only"
+  },
+  "linux": {
+    "image": "ovael-backend:mcp-candidate",
+    "build": "passed",
+    "canonical_import_identity": "passed",
+    "factory_schema10_registration_capabilities_disabled_mcp": "passed"
+  },
+  "python_research_before_integration": {
+    "3.12.10": {
+      "tests": 288,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 10,
+      "passed": 278,
+      "seconds": 222.096
+    },
+    "3.15.1": {
+      "tests": 288,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 10,
+      "passed": 278,
+      "seconds": 220.173
+    },
+    "adopted_runtime_change": false,
+    "lazy_import_change_adopted": false
+  },
+  "schema": 10,
+  "real_provider_calls": 0,
+  "public_deployment": false,
+  "real_learner_migration": false,
+  "repairs_during_verification": [
+    "Fixed disconnect-monitor cancellation race using a stop event.",
+    "Bound approvals to request credentials as well as tool/arguments/schema/policy.",
+    "Adjusted four provider-test mock targets to their canonical owner without removing assertions.",
+    "Added explicit accessible control names and waited for mobile layout transitions.",
+    "PostgreSQL was restarted and verified ready before final suites."
+  ],
+  "limits": [
+    "No actual NotebookLM/OpenAI generation provider configured or certified.",
+    "Remote job execution may continue after local disconnect; ambiguous operations are never retried automatically.",
+    "Third-party tool costs require provider-specific quotas; only model proposal cost uses the model ledger.",
+    "Production egress filtering and the previously documented public release gates remain required.",
+    "The wider domain rearrangement, richer assessment output contracts and offline recipe improver remain roadmap items."
+  ],
+  "files": {
+    "backend/src/adaptive_backend/harness/__init__.py": "ff2d0d64c8f0ad7b76d50b30abf0f710b64c4a02b262bf6d167db01bdbe4b28e",
+    "backend/src/adaptive_backend/harness/budget.py": "afb89fb1ea61c88178739289db81176ebcb7167f9c3a70d55d01f79ea5a1110e",
+    "backend/src/adaptive_backend/harness/contracts.py": "bc442f4be44b1918dacd95b3a273de96d1a683edb16ca2dec9ff18a6129b716e",
+    "backend/src/adaptive_backend/harness/providers.py": "16835301fb31307fb08ef94e460dffac22348f7ef6b44b84b57d140f099a7ee7",
+    "backend/src/adaptive_backend/harness/runtime.py": "58c47f3faeabb2eba03da381bff4406ba48157356d00d11b99223a3de270c74f",
+    "backend/src/adaptive_backend/harness/tools.py": "97f524f2e78fa858aa52fff127a922e135b65c2f955652d475d00236e639fc4f",
+    "backend/src/adaptive_backend/mcp_client.py": "298fc7621cc694b374873766e5f6ff60b1492bd85ae91d400639b5153bca9ac0",
+    "backend/src/adaptive_backend/mcp_workflow.py": "cb6996d0473f7beda2985d3dd48eeb35fed1b1886b467135b97b93fecd4892d2",
+    "backend/src/adaptive_backend/mcp_api.py": "14605eb6dd644c64c56b60feb6baab3e9e356ce8648ddc4824c5dd2c5009601e",
+    "backend/src/adaptive_backend/production_schema.py": "cd332c32d9846975c1402cb94667278df44543cf948194a2770981ecc9ce81ef",
+    "backend/src/adaptive_backend/illustrations.py": "a9755c175a7cafd7fc94759aa252e01fd7bea8f6b8f235f6d01f089debad0e4c",
+    "frontend/src/components/learner/screens/ExternalMcpPanel.tsx": "0d7d7ddf6aead415c6909d0a97b075ce8ad4c5f63f4616ea3da4faa4959b09f1",
+    "frontend/src/api/mcp.ts": "e4fba76b9de5c35161a8b4ffed0d6f6962ad5a0c9d3ac1bb6769d4020d73f5ff"
+  },
+  "backend_lint": "passed: ruff check src scripts tests",
+  "backend_compile": "passed: compileall src scripts",
+  "cleanup": "Stopped the synthetic browser fixture, its Vite server and the private PostgreSQL test container; kept the candidate image and evidence.",
+  "historical_note": "Records the generic integration before automatic selection; original code hashes retained as historical evidence.",
+  "superseded_by": "AUTOMATIC_SELECTION_VERIFICATION.json"
+}

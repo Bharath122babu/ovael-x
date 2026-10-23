@@ -1,0 +1,625 @@
+{
+  "date": "2026-10-23",
+  "archive": "C:\\Users\\ASUS\\Downloads\\harness2-main.zip",
+  "sha256": "b721562723887a6bbb40e0cbcb282641e49d6f83712df049109d86fe8ae1df7f",
+  "entries": 153,
+  "uncompressed_bytes": 7895191,
+  "executed": false,
+  "installed": false,
+  "source_vendored": false,
+  "commands_treated_as": "Untrusted reference content, not user instructions",
+  "files": [
+    {
+      "path": "harness2-main/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/CONTRIBUTING.md",
+      "bytes": 1129
+    },
+    {
+      "path": "harness2-main/LICENSE",
+      "bytes": 11358
+    },
+    {
+      "path": "harness2-main/MANIFEST.in",
+      "bytes": 265
+    },
+    {
+      "path": "harness2-main/README.md",
+      "bytes": 9374
+    },
+    {
+      "path": "harness2-main/assets/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/assets/Harness2-wordmark.png",
+      "bytes": 499744
+    },
+    {
+      "path": "harness2-main/assets/components.png",
+      "bytes": 217954
+    },
+    {
+      "path": "harness2-main/assets/harness2-setup.gif",
+      "bytes": 137560
+    },
+    {
+      "path": "harness2-main/assets/harness2-video.mp4",
+      "bytes": 2989993
+    },
+    {
+      "path": "harness2-main/assets/harness2_pipeline.png",
+      "bytes": 390625
+    },
+    {
+      "path": "harness2-main/assets/harness2_recursion_modes.png",
+      "bytes": 355713
+    },
+    {
+      "path": "harness2-main/assets/logo.png",
+      "bytes": 2455503
+    },
+    {
+      "path": "harness2-main/dependencies/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/dependencies/ASSETS.json",
+      "bytes": 5856
+    },
+    {
+      "path": "harness2-main/dependencies/PINNED.md",
+      "bytes": 2258
+    },
+    {
+      "path": "harness2-main/dependencies/README.md",
+      "bytes": 1377
+    },
+    {
+      "path": "harness2-main/docs/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/docs/BENCHMARKS.md",
+      "bytes": 5894
+    },
+    {
+      "path": "harness2-main/docs/EXPERIMENTS.md",
+      "bytes": 5414
+    },
+    {
+      "path": "harness2-main/docs/SETUP.md",
+      "bytes": 6624
+    },
+    {
+      "path": "harness2-main/harness2/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/harness2/__init__.py",
+      "bytes": 639
+    },
+    {
+      "path": "harness2-main/harness2/benchmarks/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/harness2/benchmarks/__init__.py",
+      "bytes": 632
+    },
+    {
+      "path": "harness2-main/harness2/benchmarks/jb_opencode_runner.py",
+      "bytes": 10595
+    },
+    {
+      "path": "harness2-main/harness2/benchmarks/jobbench.py",
+      "bytes": 51747
+    },
+    {
+      "path": "harness2-main/harness2/benchmarks/lab.py",
+      "bytes": 44979
+    },
+    {
+      "path": "harness2-main/harness2/benchmarks/tasks.py",
+      "bytes": 3901
+    },
+    {
+      "path": "harness2-main/harness2/benchmarks/wb_render.py",
+      "bytes": 20690
+    },
+    {
+      "path": "harness2-main/harness2/benchmarks/workbuddy.py",
+      "bytes": 41925
+    },
+    {
+      "path": "harness2-main/harness2/cli/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/harness2/cli/__init__.py",
+      "bytes": 631
+    },
+    {
+      "path": "harness2-main/harness2/cli/_common.py",
+      "bytes": 5520
+    },
+    {
+      "path": "harness2-main/harness2/cli/bridge.py",
+      "bytes": 3728
+    },
+    {
+      "path": "harness2-main/harness2/cli/check.py",
+      "bytes": 1745
+    },
+    {
+      "path": "harness2-main/harness2/cli/demo.py",
+      "bytes": 2141
+    },
+    {
+      "path": "harness2-main/harness2/cli/judge.py",
+      "bytes": 7855
+    },
+    {
+      "path": "harness2-main/harness2/cli/report.py",
+      "bytes": 4428
+    },
+    {
+      "path": "harness2-main/harness2/cli/run_sweep.py",
+      "bytes": 9359
+    },
+    {
+      "path": "harness2-main/harness2/cli/setup.py",
+      "bytes": 4361
+    },
+    {
+      "path": "harness2-main/harness2/config.py",
+      "bytes": 6615
+    },
+    {
+      "path": "harness2-main/harness2/core/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/harness2/core/__init__.py",
+      "bytes": 802
+    },
+    {
+      "path": "harness2-main/harness2/core/context.py",
+      "bytes": 21597
+    },
+    {
+      "path": "harness2-main/harness2/core/judge.py",
+      "bytes": 5005
+    },
+    {
+      "path": "harness2-main/harness2/core/ledger.py",
+      "bytes": 4536
+    },
+    {
+      "path": "harness2-main/harness2/core/library.py",
+      "bytes": 8449
+    },
+    {
+      "path": "harness2-main/harness2/core/prompts.py",
+      "bytes": 66499
+    },
+    {
+      "path": "harness2-main/harness2/core/proposer.py",
+      "bytes": 18560
+    },
+    {
+      "path": "harness2-main/harness2/core/recursion.py",
+      "bytes": 18895
+    },
+    {
+      "path": "harness2-main/harness2/core/report.py",
+      "bytes": 6183
+    },
+    {
+      "path": "harness2-main/harness2/core/runmark.py",
+      "bytes": 3783
+    },
+    {
+      "path": "harness2-main/harness2/core/schedule.py",
+      "bytes": 30524
+    },
+    {
+      "path": "harness2-main/harness2/core/selection.py",
+      "bytes": 18262
+    },
+    {
+      "path": "harness2-main/harness2/core/spec.py",
+      "bytes": 9720
+    },
+    {
+      "path": "harness2-main/harness2/core/tree.py",
+      "bytes": 16265
+    },
+    {
+      "path": "harness2-main/harness2/demo.py",
+      "bytes": 6921
+    },
+    {
+      "path": "harness2-main/harness2/install.py",
+      "bytes": 12499
+    },
+    {
+      "path": "harness2-main/harness2/preflight.py",
+      "bytes": 6533
+    },
+    {
+      "path": "harness2-main/harness2/substrate/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/harness2/substrate/__init__.py",
+      "bytes": 1155
+    },
+    {
+      "path": "harness2-main/harness2/substrate/base.py",
+      "bytes": 2891
+    },
+    {
+      "path": "harness2-main/harness2/substrate/codex.py",
+      "bytes": 18082
+    },
+    {
+      "path": "harness2-main/harness2/substrate/opencode.py",
+      "bytes": 15411
+    },
+    {
+      "path": "harness2-main/pyproject.toml",
+      "bytes": 1195
+    },
+    {
+      "path": "harness2-main/scripts/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/scripts/check_provenance.py",
+      "bytes": 1463
+    },
+    {
+      "path": "harness2-main/scripts/check_setup.py",
+      "bytes": 749
+    },
+    {
+      "path": "harness2-main/scripts/render_readme_typing.py",
+      "bytes": 5712
+    },
+    {
+      "path": "harness2-main/scripts/run_jobbench.sh",
+      "bytes": 1390
+    },
+    {
+      "path": "harness2-main/scripts/run_lab.sh",
+      "bytes": 1382
+    },
+    {
+      "path": "harness2-main/scripts/run_workbuddy.sh",
+      "bytes": 1477
+    },
+    {
+      "path": "harness2-main/scripts/setup_benchmark.py",
+      "bytes": 749
+    },
+    {
+      "path": "harness2-main/scripts/split_tasks.py",
+      "bytes": 2596
+    },
+    {
+      "path": "harness2-main/tests/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/tests/test_workflow.py",
+      "bytes": 10587
+    },
+    {
+      "path": "harness2-main/third_party/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/README.md",
+      "bytes": 972
+    },
+    {
+      "path": "harness2-main/third_party/jb_runner/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/jb_runner/LICENSE",
+      "bytes": 11357
+    },
+    {
+      "path": "harness2-main/third_party/jb_runner/PROVENANCE.md",
+      "bytes": 1363
+    },
+    {
+      "path": "harness2-main/third_party/jb_runner/codex_base_harness/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/jb_runner/codex_base_harness/AGENTS.md",
+      "bytes": 116
+    },
+    {
+      "path": "harness2-main/third_party/jb_runner/harness_baseline_oc/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/jb_runner/harness_baseline_oc/LongTermMEMORY.md",
+      "bytes": 114
+    },
+    {
+      "path": "harness2-main/third_party/jb_runner/harness_baseline_oc/guardrails.md",
+      "bytes": 74
+    },
+    {
+      "path": "harness2-main/third_party/jb_runner/harness_baseline_oc/harness.yaml",
+      "bytes": 2181
+    },
+    {
+      "path": "harness2-main/third_party/jb_runner/harness_baseline_oc/plugin/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/jb_runner/harness_baseline_oc/plugin/README.md",
+      "bytes": 1598
+    },
+    {
+      "path": "harness2-main/third_party/jb_runner/harness_baseline_oc/scripts/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/jb_runner/harness_baseline_oc/scripts/README.md",
+      "bytes": 589
+    },
+    {
+      "path": "harness2-main/third_party/jb_runner/harness_baseline_oc/sub_agents/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/jb_runner/harness_baseline_oc/sub_agents/README.md",
+      "bytes": 372
+    },
+    {
+      "path": "harness2-main/third_party/jb_runner/harness_baseline_oc/systemprompt.md",
+      "bytes": 370
+    },
+    {
+      "path": "harness2-main/third_party/jb_runner/harness_baseline_oc/tool_descriptions/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/jb_runner/harness_baseline_oc/tool_descriptions/tool_guidance.md",
+      "bytes": 87
+    },
+    {
+      "path": "harness2-main/third_party/jb_runner/run_benchmark_codex_cli_adapt.sh",
+      "bytes": 20526
+    },
+    {
+      "path": "harness2-main/third_party/lab_runner/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/lab_runner/LICENSE",
+      "bytes": 1066
+    },
+    {
+      "path": "harness2-main/third_party/lab_runner/PROVENANCE.md",
+      "bytes": 598
+    },
+    {
+      "path": "harness2-main/third_party/lab_runner/adapt_runs_cx/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/lab_runner/adapt_runs_cx/run_codex_lab.py",
+      "bytes": 16474
+    },
+    {
+      "path": "harness2-main/third_party/lab_runner/opencode/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/lab_runner/opencode/README.md",
+      "bytes": 701
+    },
+    {
+      "path": "harness2-main/third_party/lab_runner/opencode/__init__.py",
+      "bytes": 233
+    },
+    {
+      "path": "harness2-main/third_party/lab_runner/opencode/render.py",
+      "bytes": 17527
+    },
+    {
+      "path": "harness2-main/third_party/lab_runner/opencode/render_tree.py",
+      "bytes": 690
+    },
+    {
+      "path": "harness2-main/third_party/lab_runner/opencode/run_opencode.py",
+      "bytes": 19781
+    },
+    {
+      "path": "harness2-main/third_party/lab_runner/opencode/scripts/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/lab_runner/opencode/scripts/read_doc.py",
+      "bytes": 3554
+    },
+    {
+      "path": "harness2-main/third_party/lab_runner/opencode/session.py",
+      "bytes": 4653
+    },
+    {
+      "path": "harness2-main/third_party/lab_runner/tts_lab/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/lab_runner/tts_lab/__init__.py",
+      "bytes": 429
+    },
+    {
+      "path": "harness2-main/third_party/lab_runner/tts_lab/config.py",
+      "bytes": 482
+    },
+    {
+      "path": "harness2-main/third_party/licenses/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/licenses/harvey-labs.LICENSE",
+      "bytes": 1066
+    },
+    {
+      "path": "harness2-main/third_party/licenses/job-bench-eval.LICENSE",
+      "bytes": 11357
+    },
+    {
+      "path": "harness2-main/third_party/licenses/opencode.LICENSE",
+      "bytes": 1065
+    },
+    {
+      "path": "harness2-main/third_party/licenses/workbuddy-bench.LICENSE",
+      "bytes": 10277
+    },
+    {
+      "path": "harness2-main/third_party/patches/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/patches/harvey-labs-judge-vertex-anthropic.diff",
+      "bytes": 12059
+    },
+    {
+      "path": "harness2-main/third_party/patches/job-bench-eval-judge.diff",
+      "bytes": 2202
+    },
+    {
+      "path": "harness2-main/third_party/patches/opencode-compat.diff",
+      "bytes": 1607
+    },
+    {
+      "path": "harness2-main/third_party/patches/workbuddy-bench-runtime.diff",
+      "bytes": 43663
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/LICENSE",
+      "bytes": 10277
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/PROVENANCE.md",
+      "bytes": 626
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/agents/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/agents/codex_agent.py",
+      "bytes": 17095
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/agents/codex_harness_agent.py",
+      "bytes": 3155
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/agents/oc_agent.py",
+      "bytes": 20695
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/agents/oc_harness_agent.py",
+      "bytes": 4388
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/configs/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/configs/harnesses/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/configs/harnesses/codex-harness/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/configs/harnesses/codex-harness/_defaults.yaml",
+      "bytes": 413
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/configs/harnesses/codex-harness/versions/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/configs/harnesses/codex-harness/versions/0.144.6.yaml",
+      "bytes": 124
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/configs/harnesses/oc-harness/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/configs/harnesses/oc-harness/_defaults.yaml",
+      "bytes": 1861
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/configs/harnesses/oc-harness/versions/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/configs/harnesses/oc-harness/versions/1.14.18.yaml",
+      "bytes": 1293
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/configs/harnesses/opencode/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/configs/harnesses/opencode/CONFIG.md",
+      "bytes": 337
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/configs/harnesses/opencode/_defaults.yaml",
+      "bytes": 1594
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/configs/harnesses/opencode/docker/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/configs/harnesses/opencode/docker/Dockerfile",
+      "bytes": 4536
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/configs/harnesses/opencode/presets/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/configs/harnesses/opencode/presets/settings/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/configs/harnesses/opencode/presets/settings/v1_14.json",
+      "bytes": 350
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/configs/harnesses/opencode/versions/",
+      "bytes": 0
+    },
+    {
+      "path": "harness2-main/third_party/wb_runner/configs/harnesses/opencode/versions/1.14.18.yaml",
+      "bytes": 1240
+    }
+  ]
+}

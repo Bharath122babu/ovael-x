@@ -11,8 +11,8 @@ This keeps all LLM calls downstream of the DecisionFrame.
 from dataclasses import dataclass, field
 from typing import Any
 
-from .inference import SemanticBudget
-from .models import ModelGateway, ModelUnavailable
+from .harness.budget import SemanticBudget
+from .harness.providers import ModelGateway, ModelUnavailable
 from .retrieval import RetrievalService
 
 
@@ -88,6 +88,8 @@ class HybridKnowledgeEngine:
         query: str,
         course_id: str | None = None,
         force_deep: bool = False,
+        document_ids: list[str] | None = None,
+        page_ranges: dict | None = None,
     ) -> EvidenceProbe:
         """Retrieve evidence and classify depth with **zero model calls**."""
         hits = self.retrieval.search(
@@ -98,6 +100,8 @@ class HybridKnowledgeEngine:
             verified_only=True,
             user_id=user_id,
             course_id=course_id,
+            document_ids=document_ids,
+            page_ranges=page_ranges,
         )
         if not hits:
             hits = self.retrieval.search(
@@ -108,6 +112,8 @@ class HybridKnowledgeEngine:
                 verified_only=True,
                 user_id=user_id,
                 course_id=course_id,
+                document_ids=document_ids,
+                page_ranges=page_ranges,
             )
         deep, reason = self._needs_deep(query, hits)
         if force_deep:
@@ -132,6 +138,8 @@ class HybridKnowledgeEngine:
         budget: SemanticBudget,
         course_id: str | None = None,
         synthesize: bool = False,
+        document_ids: list[str] | None = None,
+        page_ranges: dict | None = None,
     ) -> EvidenceBundle:
         """Perform bounded semantic source expansion using the caller's budget.
 
@@ -189,6 +197,8 @@ class HybridKnowledgeEngine:
                 verified_only=True,
                 user_id=user_id,
                 course_id=course_id,
+                document_ids=document_ids,
+                page_ranges=page_ranges,
             ):
                 payload = hit.model_dump(mode="json")
                 merged[str(payload["chunk_id"])] = payload
@@ -243,6 +253,8 @@ class HybridKnowledgeEngine:
                     verified_only=True,
                     user_id=user_id,
                     course_id=course_id,
+                    document_ids=document_ids,
+                    page_ranges=page_ranges,
                 ):
                     payload = hit.model_dump(mode="json")
                     merged[str(payload["chunk_id"])] = payload
@@ -302,6 +314,7 @@ class HybridKnowledgeEngine:
         query: str,
         course_id: str | None = None,
         force_deep: bool = False,
+        document_ids: list[str] | None = None,
     ) -> EvidenceBundle:
         """Compatibility API for non-teaching services.
 
@@ -316,6 +329,7 @@ class HybridKnowledgeEngine:
             query=query,
             course_id=course_id,
             force_deep=force_deep,
+            document_ids=document_ids,
         )
         if not probe.deep_required or not (self.models.local_available or self.models.tutor_available):
             return EvidenceBundle(mode="rag", query=query, hits=probe.hits)
@@ -329,4 +343,5 @@ class HybridKnowledgeEngine:
             budget=budget,
             course_id=course_id,
             synthesize=True,
+            document_ids=document_ids,
         )

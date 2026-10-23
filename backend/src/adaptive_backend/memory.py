@@ -39,7 +39,10 @@ class MemoryService:
         # Serialize read-modify-write learner updates inside this process. SQLite
         # transactions protect writes, but the learner math is computed before
         # persistence and otherwise could lose concurrent updates.
-        self.write_lock = RLock()
+        self.write_lock = db.writer_lock
+        self.markdown = None
+        self.graph_enabled = True
+        self.default_personalization = True
 
     # ---------- Sessions ----------
     def start_session(
@@ -195,6 +198,9 @@ class MemoryService:
                          adaptive_state.difficulty_band,adaptive_state.observations,adaptive_state.micro_stage_position,
                          adaptive_state.behavior_profile,now),
                     )
+
+                if self.markdown is not None:
+                    self.markdown.schedule(user_id=event.user_id,subject_id=event.subject_id,event_id=event.event_id)
 
     # ---------- Read paths ----------
     def recent_events(
@@ -358,7 +364,7 @@ class MemoryService:
             """,
             (target_concept_id,),
         )
-        for edge in edge_rows:
+        for edge in (edge_rows if self.graph_enabled else []):
             cid = edge["source_concept_id"]
             state = self.get_concept_state(user_id, cid)
             if state:
@@ -651,9 +657,9 @@ class MemoryService:
         self.db.execute(
             """
             INSERT INTO privacy_settings(user_id,personalization_enabled,updated_at)
-            VALUES(?,1,?) ON CONFLICT(user_id) DO NOTHING
+            VALUES(?,?,?) ON CONFLICT(user_id) DO NOTHING
             """,
-            (user_id, _iso()),
+            (user_id, int(self.default_personalization), _iso()),
         )
 
     def personalization_enabled(self, user_id: str) -> bool:
@@ -665,7 +671,7 @@ class MemoryService:
         return bool(row and row["personalization_enabled"])
 
     def set_personalization(self, user_id: str, enabled: bool) -> None:
-        with self.write_lock:
+        with self.write_lock, self.db.transaction():
             self.db.execute(
                 """
                 INSERT INTO privacy_settings(user_id,personalization_enabled,updated_at)
@@ -676,6 +682,16 @@ class MemoryService:
                 """,
                 (user_id, int(enabled), _iso()),
             )
+            if not enabled:
+                # A later opt-in cannot revive work authorized before a pause.
+                # Keep saved notes; only erasure controls remove their contents.
+                self.db.execute('UPDATE memory_scopes SET generation=generation+1 WHERE user_id=?',(user_id,))
+                self.db.execute("""UPDATE durable_jobs SET status='cancelled',lease_token=NULL,lease_until=NULL,
+                    updated_at=? WHERE user_id=? AND kind IN ('memory.refresh','agent.run')
+                    AND status IN ('queued','running')""",(_iso(),user_id))
+                self.db.execute("""UPDATE agent_tasks SET status='cancelled',artifact_json=NULL
+                    WHERE user_id=? AND status IN ('authorized','running','returned','validated')""",(user_id,))
+                self.db.execute('UPDATE inference_roots SET cancelled=1 WHERE user_id=? AND cancelled=0',(user_id,))
 
     def delete_memory(
         self, *, user_id: str, subject_id: str | None = None,
@@ -707,10 +723,11 @@ class MemoryService:
         if end_at:
             clauses.append("timestamp<=?"); params.append(_iso(end_at))
         event_rows = self.db.fetchall(
-            f"SELECT session_id,subject_id,concept_ids_json FROM learning_events WHERE {' AND '.join(clauses)}",
+            f"SELECT event_id,session_id,subject_id,concept_ids_json FROM learning_events WHERE {' AND '.join(clauses)}",
             tuple(params),
         )
         affected_sessions: set[str] = set()
+        removed_event_ids = {row["event_id"] for row in event_rows}
         for row in event_rows:
             vals = self.db.loads(row["concept_ids_json"], [])
             if isinstance(vals, list): affected.update(str(v) for v in vals)
@@ -725,6 +742,8 @@ class MemoryService:
             )
 
         with self.write_lock, self.db.transaction() as conn:
+            if self.markdown is not None:
+                self.markdown.revoke(user_id, subject_id)
             if delete_all:
                 # Sessions cascade events, interventions, and summaries. Preserve
                 # the user's privacy preference instead of silently re-enabling it.
@@ -737,6 +756,11 @@ class MemoryService:
                 conn.execute("DELETE FROM pedagogy_events WHERE user_id=?", (user_id,))
                 conn.execute("DELETE FROM proof_learning_events WHERE user_id=?", (user_id,))
                 conn.execute("DELETE FROM proof_learning_state WHERE user_id=?", (user_id,))
+                conn.execute("DELETE FROM subject_workspaces WHERE user_id=?", (user_id,))
+                conn.execute("DELETE FROM harness_drill_runs WHERE user_id=?", (user_id,))
+                conn.execute("DELETE FROM harness_concept_proposals WHERE owner_user_id=?", (user_id,))
+                conn.execute("DELETE FROM harness_worker_runs WHERE user_id=?", (user_id,))
+                conn.execute("DELETE FROM harness_graph_proposals WHERE owner_user_id=?", (user_id,))
                 return affected
 
             pedagogy_clauses = ["user_id=?"]
@@ -752,6 +776,9 @@ class MemoryService:
                 tuple(pedagogy_params),
             )
 
+            # Derived drill verification must not retain a link to deleted events.
+            for event_id in removed_event_ids:
+                conn.execute("DELETE FROM harness_drill_runs WHERE user_id=? AND evaluated_event_id=?", (user_id,event_id))
             conn.execute(f"DELETE FROM learning_events WHERE {' AND '.join(clauses)}", tuple(params))
 
             int_clauses = ["user_id=?"]
@@ -772,6 +799,11 @@ class MemoryService:
             conn.execute(f"DELETE FROM interventions WHERE {' AND '.join(int_clauses)}", tuple(int_params))
 
             if full_subject_clear:
+                conn.execute("DELETE FROM subject_workspaces WHERE user_id=? AND subject_id=?", (user_id, subject_id))
+                conn.execute("DELETE FROM harness_drill_runs WHERE user_id=? AND subject_id=?", (user_id, subject_id))
+                conn.execute("DELETE FROM harness_concept_proposals WHERE owner_user_id=? AND subject_id=?", (user_id, subject_id))
+                conn.execute("DELETE FROM harness_worker_runs WHERE user_id=? AND subject_id=?", (user_id, subject_id))
+                conn.execute("DELETE FROM harness_graph_proposals WHERE owner_user_id=? AND subject_id=?", (user_id, subject_id))
                 conn.execute(
                     "DELETE FROM sessions WHERE user_id=? AND subject_id=?",
                     (user_id, subject_id),

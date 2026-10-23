@@ -68,7 +68,9 @@ function useController() {
     saveStateDelta(next.state_delta);
     if (next.status === "active" && key)
       safeStorage.setItem(key, next.teaching_session_id, "session");
-    if (next.move?.content)
+    if (result.history?.length) {
+      setEntries(result.history.map((entry, i) => ({ ...entry, id: `${next.teaching_session_id}:history:${i}` })));
+    } else if (next.move?.content)
       setEntries((old) => [
         ...old.filter((entry) => entry.id !== next.move!.move_id),
         {
@@ -174,9 +176,11 @@ function useController() {
   }
   async function start(
     payload: {
-      subject_id: string;
-      concept_id: string;
+      subject_id?: string;
+      concept_id?: string;
       course_id?: string;
+      attachments?: TeachingSession['attachments'];
+      interaction?: "study" | "chat";
       mode: "study" | "practice" | "review";
       goal: string;
     },
@@ -209,7 +213,7 @@ function useController() {
             ? {
                 local_state_deltas: latestProjection(
                   localState,
-                  payload.subject_id,
+                  payload.subject_id || "GENERAL",
                 ),
               }
             : {},
@@ -227,7 +231,7 @@ function useController() {
   async function send(intent: Intent = "answer") {
     if (!session || gate.current) return;
     await guarded(async (valid) => {
-      const payload =
+      const draft =
         buffer.current.pending?.payload ||
         (intent === "answer"
           ? makeAnswerTurn({
@@ -245,6 +249,8 @@ function useController() {
               learner_intent: intent,
               input_mode: "text",
             });
+      const payload = buffer.current.pending?.payload || { ...draft,
+        conversation_context: entries.slice(-6).map(({ who, text }) => ({ who, text: text.slice(0, 1200) })) };
       if (!buffer.current.pending)
         setEntries((old) => [
           ...old,
@@ -325,6 +331,16 @@ function useController() {
       setNotice("Conversation opened.");
     });
     return opened;
+  }
+  async function attachDocuments(attachments: NonNullable<TeachingSession['attachments']>) {
+    await guarded(async (valid) => {
+      if (!session || pending || buffer.current.pending) throw new Error("Finish or retry the pending turn before attaching material.");
+      const next: TeachingSession = await api(`/v1/learning/sessions/${session.teaching_session_id}/attachments`, "POST", attachments);
+      if (!valid()) return;
+      setSession(next);
+      clearAnswer();
+      setNotice("Material attached to this conversation. Ask a question about it.");
+    });
   }
   async function recover() {
     if (buffer.current.pending) {
@@ -452,6 +468,7 @@ function useController() {
     send,
     recover,
     openHandoff,
+    attachDocuments,
     finish,
     extract,
   };

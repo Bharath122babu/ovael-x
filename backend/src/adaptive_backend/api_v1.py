@@ -18,7 +18,7 @@ from .auth import AuthError, AuthPrincipal
 from .mcp_server import DEFAULT_SCOPES, MCPAuthError
 from .proof_learning import _finite
 from .teaching import LearningSessionStart, LearningTurnInput
-from .inference import SemanticBudget
+from .harness.budget import SemanticBudget
 
 router = APIRouter()
 
@@ -254,15 +254,20 @@ def v1_health(request: Request) -> dict[str, Any]:
         s.settings.tts_url
         or (s.settings.mimo_base_url and s.settings.mimo_api_key)
     )
+    if s.settings.production:
+        server_stt = bool(s.settings.whisper_cpp_bin and s.settings.whisper_cpp_model)
+        server_tts = False
     return {
         "status": "ok",
         "product": "OVAEL",
         "version": request.app.version,
-        "database": "sqlite-local",
+        "database": s.db.dialect,
+        "graph_enabled": s.settings.graph_memory_enabled,
         "mimo_configured": s.models.mimo_available,
         "teaching_configured": s.models.tutor_available,
         "media_configured": bool(shutil.which("ffmpeg")),
-        "ocr_configured": bool(shutil.which("tesseract") or (s.settings.mimo_base_url and s.settings.mimo_api_key) or (s.settings.vision_url and s.settings.vision_model)),
+        "ocr_configured": bool(shutil.which("tesseract") or (not s.settings.production and ((s.settings.mimo_base_url and s.settings.mimo_api_key) or (s.settings.vision_url and s.settings.vision_model)))),
+        "illustration_explanation_configured": bool(not s.settings.production and s.settings.vision_url and s.settings.vision_model),
         "stt_configured": server_stt,
         "tts_configured": server_tts,
         "voice_transport": "turn_based",
@@ -890,6 +895,7 @@ async def upload_document(
     file: UploadFile = File(...),
     course_id: str | None = Query(default=None),
     auto_route: bool = Query(default=False),
+    language: str = Query(default='eng', max_length=32),
 ) -> dict[str, Any]:
     p = principal(request)
     s = _services(request)
@@ -903,34 +909,10 @@ async def upload_document(
             upload=file,
             course_id=course_id,
             auto_route=auto_route,
+            language=language,
         )
-        # Post-processing applies to material with at least some extracted text.
-        # A duplicate was already processed on first upload, so it must not reset a
-        # source role the course owner has since changed.
-        usable = record.get("status") in {"ready", "ready_partial"} and not record.get("duplicate")
-
-        # A direct teacher upload into a course is authoritative by default. The
-        # teacher can lower it to supplementary/reference later; student-private
-        # material is linked through the separate preferred-explanation path.
-        if course_id and usable:
-            try:
-                await run_in_threadpool(s.course_intelligence.set_document_role,
-                    user_id=p.user_id,
-                    course_id=course_id,
-                    document_id=record["document_id"],
-                    authority="canonical",
-                    explanation_weight=0.75,
-                )
-            except (ValueError, RuntimeError):
-                pass
-
-        # Learning IR is a deterministic projection over successfully extracted
-        # material. Failure to compile IR must not destroy an otherwise valid upload.
-        if usable:
-            try:
-                await run_in_threadpool(s.course_intelligence.compile_document_ir, user_id=p.user_id, document_id=record["document_id"])
-            except (ValueError, RuntimeError):
-                pass
+        # Extraction publishes roles, retrieval and learning objects through one
+        # transactional finalizer, including queued work and later retries.
         return record
     except ValueError as exc:
         status = 413 if "100 MiB" in str(exc) else 400
@@ -969,6 +951,22 @@ def document_page(document_id: str, page_no: int, request: Request) -> dict[str,
         return _services(request).documents.page(p.user_id, document_id, page_no)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+class PageCorrection(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    text: str = Field(min_length=1, max_length=200000)
+    expected_version: int = Field(ge=1)
+    expected_hash: str = Field(pattern='^[a-f0-9]{64}$')
+
+
+@router.patch('/v1/documents/{document_id}/pages/{page_no}')
+def correct_material_page(document_id: str, page_no: int, payload: PageCorrection, request: Request) -> dict[str, Any]:
+    p = principal(request)
+    try:
+        return _services(request).documents.correct_page(p.user_id,document_id,page_no,**payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=409,detail=str(exc)) from exc
 
 
 @router.post("/v1/documents/{document_id}/route")
@@ -1151,36 +1149,34 @@ def causal_gap_plot(case_id: str, request: Request) -> Response:
             positions[str(node["id"])] = (columns.get(role, 2.0), y)
 
     fig, ax = plt.subplots(figsize=(10, 4.8), facecolor="#f7f6f1")
-    try:
-        ax.set_facecolor("#f7f6f1")
-        for edge in graph.get("edges") or []:
-            source = positions.get(str(edge.get("source")))
-            target = positions.get(str(edge.get("target")))
-            if not source or not target:
-                continue
-            ax.annotate("", xy=target, xytext=source, arrowprops={"arrowstyle": "->", "color": "#9aa1a6", "lw": 1.2})
-        palette = {"upstream": "#d9e3fb", "cause": "#f4dfc7", "focus": "#2859d8", "downstream": "#d8eee7"}
-        for node in nodes:
-            node_id = str(node.get("id"))
-            x, y = positions.get(node_id, (2.0, 0.0))
-            role = str(node.get("role"))
-            color = palette.get(role, "#e7e7e2")
-            text_color = "white" if role == "focus" else "#17202b"
-            ax.scatter([x], [y], s=2200 if role == "focus" else 1600, c=[color], edgecolors="#17202b", linewidths=0.8, zorder=3)
-            label = str(node.get("label") or node_id)
-            if len(label) > 22:
-                label = label[:20] + "…"
-            ax.text(x, y, label, ha="center", va="center", color=text_color, fontsize=9, weight="semibold", zorder=4, wrap=True)
-        ax.set_title(f"Causal gap working graph · {case.get('concept_name')}", loc="left", fontsize=15, color="#17202b", pad=16)
-        ax.text(0.0, -0.08, "Heuristic support, not a diagnosis or calibrated probability", transform=ax.transAxes, fontsize=9, color="#68727b")
-        ax.set_xlim(0, 6)
-        ax.set_ylim(-2.2, 2.2)
-        ax.axis("off")
-        fig.tight_layout()
-        out = BytesIO()
-        fig.savefig(out, format="png", dpi=180, bbox_inches="tight", facecolor=fig.get_facecolor())
-    finally:
-        plt.close(fig)
+    ax.set_facecolor("#f7f6f1")
+    for edge in graph.get("edges") or []:
+        source = positions.get(str(edge.get("source")))
+        target = positions.get(str(edge.get("target")))
+        if not source or not target:
+            continue
+        ax.annotate("", xy=target, xytext=source, arrowprops={"arrowstyle": "->", "color": "#9aa1a6", "lw": 1.2})
+    palette = {"upstream": "#d9e3fb", "cause": "#f4dfc7", "focus": "#2859d8", "downstream": "#d8eee7"}
+    for node in nodes:
+        node_id = str(node.get("id"))
+        x, y = positions.get(node_id, (2.0, 0.0))
+        role = str(node.get("role"))
+        color = palette.get(role, "#e7e7e2")
+        text_color = "white" if role == "focus" else "#17202b"
+        ax.scatter([x], [y], s=2200 if role == "focus" else 1600, c=[color], edgecolors="#17202b", linewidths=0.8, zorder=3)
+        label = str(node.get("label") or node_id)
+        if len(label) > 22:
+            label = label[:20] + "…"
+        ax.text(x, y, label, ha="center", va="center", color=text_color, fontsize=9, weight="semibold", zorder=4, wrap=True)
+    ax.set_title(f"Causal gap working graph · {case.get('concept_name')}", loc="left", fontsize=15, color="#17202b", pad=16)
+    ax.text(0.0, -0.08, "Heuristic support, not a diagnosis or calibrated probability", transform=ax.transAxes, fontsize=9, color="#68727b")
+    ax.set_xlim(0, 6)
+    ax.set_ylim(-2.2, 2.2)
+    ax.axis("off")
+    fig.tight_layout()
+    out = BytesIO()
+    fig.savefig(out, format="png", dpi=180, bbox_inches="tight", facecolor=fig.get_facecolor())
+    plt.close(fig)
     return Response(
         content=out.getvalue(),
         media_type="image/png",
@@ -1273,6 +1269,17 @@ def start_learning(payload: LearningSessionStart, request: Request) -> dict[str,
     p = principal(request)
     try:
         return _services(request).teaching.start(user_id=p.user_id, request=payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post('/v1/learning/sessions/{session_id}/attachments')
+def attach_learning_material(session_id: str, payload: list[dict[str, Any]], request: Request) -> dict[str, Any]:
+    p = principal(request)
+    if len(payload) > 20:
+        raise HTTPException(status_code=422, detail='At most 20 material attachments are allowed')
+    try:
+        return _services(request).teaching.attach(user_id=p.user_id, session_id=session_id, attachments=payload)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -1396,13 +1403,17 @@ class MCPServerQueryIn(BaseModel):
 
 @router.post("/v1/connections/servers/query")
 async def query_mcp_server(payload: MCPServerQueryIn, request: Request) -> dict[str, Any]:
-    principal(request)
-    from .mcp_client import query_server
+    p = principal(request)
+    if payload.tool is not None:
+        raise HTTPException(status_code=400, detail="Prepare and approve an exact action before running a tool.")
     if len(json.dumps(payload.arguments)) > 16_000:
         raise HTTPException(status_code=413, detail="Tool arguments are too large.")
     try:
-        return await query_server(payload.url, payload.token, _services(request).settings.mcp_allowed_hosts,
-                                  tool=payload.tool, arguments=payload.arguments)
+        from .mcp_api import during_request
+        return await during_request(request, _services(request).outbound_mcp.catalog(
+            user_id=p.user_id, url=payload.url, token=payload.token))
+    except HTTPException:
+        raise
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
@@ -1902,3 +1913,222 @@ def active_course_graph(course_id: str, request: Request) -> dict[str, Any]:
         return _active_course_graph(_services(request).db, viewer_user_id=p.user_id, course_id=course_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+# ---------------------------------------------------------------------------
+# OVAEL-X Harness v1: scoped SAM graph, IRIS report and practice advice
+# ---------------------------------------------------------------------------
+class HarnessLanguageIn(_Strict):
+    language: str = Field(pattern="^(en|hi|hi-en)$")
+
+
+class GraphEdgeProposalIn(_Strict):
+    source_id: str = Field(min_length=1, max_length=256)
+    target_id: str = Field(min_length=1, max_length=256)
+    relation: str = Field(min_length=1, max_length=64)
+    evidence_ref: str = Field(min_length=1, max_length=512)
+    course_id: str | None = None
+
+
+def _harness_access(request: Request, subject_id: str, course_id: str | None = None):
+    """A user cannot discover another user's private subject/learning evidence."""
+    p = principal(request)
+    s = _services(request)
+    row = s.db.fetchone("SELECT subject_id,owner_user_id FROM subjects WHERE subject_id=?", (subject_id,))
+    if not row:
+        raise HTTPException(status_code=404, detail="Subject not found")
+    if str(subject_id).startswith("USR:"):
+        found = s.db.fetchone(
+            """SELECT 1 FROM courses c JOIN subjects subj ON subj.subject_id=c.subject_id
+               LEFT JOIN course_enrollments e ON e.course_id=c.course_id AND e.learner_user_id=? AND e.status='active'
+               WHERE c.subject_id=? AND (c.owner_user_id=? OR e.learner_user_id=?)
+               AND subj.owner_user_id=c.owner_user_id LIMIT 1""",
+            (p.user_id,subject_id,p.user_id,p.user_id),
+        )
+        if not found:
+            raise HTTPException(status_code=404, detail="Subject not found")
+    if course_id:
+        course = s.db.fetchone(
+            """SELECT 1 FROM courses c LEFT JOIN course_enrollments e
+               ON e.course_id=c.course_id AND e.learner_user_id=? AND e.status='active'
+               WHERE c.course_id=? AND c.subject_id=? AND (c.owner_user_id=? OR e.learner_user_id=?)""",
+            (p.user_id,course_id,subject_id,p.user_id,p.user_id),
+        )
+        if not course:
+            raise HTTPException(status_code=404, detail="Course not found")
+    return p
+
+
+@router.get("/v1/harness/subjects/{subject_id}/graph")
+def harness_subject_graph(subject_id: str, request: Request, course_id: str | None = None) -> dict[str, Any]:
+    p = _harness_access(request, subject_id, course_id)
+    s = _services(request)
+    return s.subject_workspace.graph(p.user_id, subject_id, course_id=course_id)
+
+
+@router.get("/v1/harness/subjects/{subject_id}/gaps")
+def harness_subject_gaps(subject_id: str, request: Request) -> dict[str, Any]:
+    p = _harness_access(request, subject_id)
+    return _services(request).subject_workspace.gap_report(p.user_id, subject_id)
+
+
+@router.get("/v1/harness/subjects/{subject_id}/preferences")
+def harness_subject_preferences(subject_id: str, request: Request) -> dict[str, Any]:
+    p = _harness_access(request, subject_id)
+    return _services(request).subject_workspace.preferences(p.user_id, subject_id)
+
+
+@router.put("/v1/harness/subjects/{subject_id}/preferences")
+def harness_set_subject_preferences(subject_id: str, payload: HarnessLanguageIn, request: Request) -> dict[str, Any]:
+    p = _harness_access(request, subject_id)
+    try:
+        return _services(request).subject_workspace.set_language(p.user_id, subject_id, payload.language)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/v1/harness/subjects/{subject_id}/practice/{concept_id}")
+def harness_practice_advice(subject_id: str, concept_id: str, request: Request) -> dict[str, Any]:
+    p = _harness_access(request, subject_id)
+    s = _services(request)
+    c = s.db.fetchone("SELECT subject_id FROM concepts WHERE concept_id=?", (concept_id,))
+    if not c or c["subject_id"] != subject_id:
+        raise HTTPException(status_code=404, detail="Concept not found")
+    return s.practice.advise(user_id=p.user_id, subject_id=subject_id, concept_id=concept_id,
+                             learner_intent="answer", diagnosis={}).to_dict()
+
+
+@router.post("/v1/harness/subjects/{subject_id}/graph/proposals")
+def harness_graph_propose(subject_id: str, payload: GraphEdgeProposalIn, request: Request) -> dict[str, Any]:
+    p = _harness_access(request, subject_id, payload.course_id)
+    s = _services(request)
+    if s.db.fetchone("SELECT owner_user_id FROM subjects WHERE subject_id=?", (subject_id,))["owner_user_id"] != p.user_id:
+        raise HTTPException(status_code=403, detail="Only a private subject owner may propose curriculum changes")
+    try:
+        return s.subject_workspace.propose_edge(
+            user_id=p.user_id,subject_id=subject_id,source_id=payload.source_id,
+            target_id=payload.target_id,relation=payload.relation,
+            evidence_ref=payload.evidence_ref,course_id=payload.course_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/v1/harness/graph/proposals/{proposal_id}/approve")
+def harness_graph_approve(proposal_id: str, request: Request) -> dict[str, Any]:
+    p = principal(request)
+    try:
+        return _services(request).subject_workspace.approve_edge(user_id=p.user_id, proposal_id=proposal_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+class GraphExtractIn(_Strict):
+    chunk_id: str = Field(min_length=1, max_length=256)
+    course_id: str | None = None
+
+
+@router.post("/v1/harness/subjects/{subject_id}/graph/extract")
+def harness_graph_extract(subject_id: str, payload: GraphExtractIn, request: Request) -> dict[str, Any]:
+    p = _harness_access(request, subject_id, payload.course_id)
+    try:
+        return _services(request).sam_extraction.extract(
+            user_id=p.user_id, subject_id=subject_id,
+            chunk_id=payload.chunk_id, course_id=payload.course_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+class HarnessDrillStart(_Strict):
+    concept_id: str = Field(min_length=1,max_length=128)
+    learner_intent: str = Field(default='answer',max_length=40)
+    idempotency_key: str | None = Field(default=None,min_length=8,max_length=128)
+
+
+class HarnessDrillVerify(_Strict):
+    event_id: str = Field(min_length=1,max_length=128)
+
+
+@router.post('/v1/harness/subjects/{subject_id}/drills')
+def harness_drill_start(subject_id: str, payload: HarnessDrillStart, request: Request) -> dict[str, Any]:
+    p = _harness_access(request, subject_id)
+    try:
+        return _services(request).drills.start(user_id=p.user_id,subject_id=subject_id,
+                concept_id=payload.concept_id,learner_intent=payload.learner_intent,
+                idempotency_key=payload.idempotency_key)
+    except ValueError as exc:
+        raise HTTPException(status_code=400,detail=str(exc)) from exc
+
+
+@router.get('/v1/harness/drills/{run_id}')
+def harness_drill_status(run_id: str, request: Request) -> dict[str, Any]:
+    p = principal(request)
+    try:
+        run = _services(request).drills.get(user_id=p.user_id,run_id=run_id)
+        _harness_access(request,run['subject_id'])
+        return run
+    except ValueError as exc:
+        raise HTTPException(status_code=404,detail=str(exc)) from exc
+
+
+@router.post('/v1/harness/drills/{run_id}/verify')
+def harness_drill_verify(run_id: str, payload: HarnessDrillVerify, request: Request) -> dict[str, Any]:
+    p = principal(request)
+    s = _services(request)
+    try:
+        run = s.drills.get(user_id=p.user_id,run_id=run_id)
+        _harness_access(request,run['subject_id'])
+        return s.drills.verify(user_id=p.user_id,run_id=run_id,evaluated_event_id=payload.event_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400,detail=str(exc)) from exc
+
+@router.post('/v1/harness/subjects/{subject_id}/graph/discover')
+def harness_graph_discover(subject_id: str, payload: GraphExtractIn, request: Request) -> dict[str, Any]:
+    p = _harness_access(request, subject_id, payload.course_id)
+    try:
+        return _services(request).sam_extraction.discover(
+            user_id=p.user_id,subject_id=subject_id,chunk_id=payload.chunk_id,
+            course_id=payload.course_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400,detail=str(exc)) from exc
+
+
+@router.post('/v1/harness/graph/concepts/{proposal_id}/approve')
+def harness_graph_concept_approve(proposal_id: str, request: Request) -> dict[str, Any]:
+    p = principal(request)
+    try:
+        return _services(request).subject_workspace.approve_concept(user_id=p.user_id,proposal_id=proposal_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400,detail=str(exc)) from exc
+
+@router.get('/v1/harness/subjects/{subject_id}/workers')
+def harness_worker_history(subject_id: str, request: Request, limit: int = 40) -> dict[str, Any]:
+    p = _harness_access(request,subject_id)
+    return {'subject_id':subject_id,'workers': _services(request).harness.history(
+            user_id=p.user_id,subject_id=subject_id,limit=limit)}
+
+class HarnessDrillAnswer(_Strict):
+    text: str = Field(default='',max_length=20000)
+    selected_option: int | None = Field(default=None,ge=0,le=100)
+    numeric_value: float | None = None
+
+
+@router.post('/v1/harness/drills/{run_id}/answer')
+def harness_drill_answer(run_id: str, payload: HarnessDrillAnswer, request: Request) -> dict[str, Any]:
+    p = principal(request)
+    services = _services(request)
+    try:
+        run = services.drills.get(user_id=p.user_id,run_id=run_id)
+        _harness_access(request,run['subject_id'])
+        return services.drills.submit_answer(user_id=p.user_id,run_id=run_id,
+                         text=payload.text,selected_option=payload.selected_option,
+                         numeric_value=payload.numeric_value)
+    except ValueError as exc:
+        raise HTTPException(status_code=400,detail=str(exc)) from exc
+
+@router.get('/v1/harness/subjects/{subject_id}/gaps.md')
+def harness_gaps_markdown_export(subject_id: str, request: Request):
+    from fastapi.responses import StreamingResponse
+    p = _harness_access(request,subject_id)
+    stream = _services(request).subject_workspace.stream_gap_markdown(p.user_id,subject_id)
+    return StreamingResponse(stream,media_type='text/markdown; charset=utf-8',
+             headers={'Content-Disposition':'attachment; filename="Gaps.md"',
+                      'Cache-Control':'private, no-store'})

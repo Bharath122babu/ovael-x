@@ -1,0 +1,92 @@
+name: ovael
+services:
+  database:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ovael
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD:?Set an independent database bootstrap password}
+      OVAEL_DB_PASSWORD: ${POSTGRES_PASSWORD:?Set a unique application database password}
+    volumes:
+      - postgres:/var/lib/postgresql
+      - ./deploy/10-app-user.sh:/docker-entrypoint-initdb.d/10-app-user.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U postgres -d ovael"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    networks: [private]
+  api:
+    build: ./backend
+    image: ovael-backend:local
+    env_file: ${OVAEL_ENV_FILE:-.env}
+    environment: &backend-environment
+      OVAEL_DATABASE_URL: postgresql://ovael:${POSTGRES_PASSWORD}@database:5432/ovael
+      OVAEL_PRODUCTION: "true"
+      OVAEL_AUTH_REQUIRED: "true"
+      OVAEL_COOKIE_SECURE: "true"
+      ADAPTIVE_DEBUG: "false"
+      OVAEL_STORAGE_DIR: /data/uploads
+      OVAEL_MEMORY_DIR: /data/memory
+      ADAPTIVE_SEED_DEMO_DOMAINS: "true"
+      OVAEL_MEMORY_MODE: server
+      MPLBACKEND: Agg
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.16.0.0/12}
+    depends_on:
+      database: {condition: service_healthy}
+    volumes:
+      - private-files:/data
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=256m"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    mem_limit: 1g
+    cpus: 2
+    restart: unless-stopped
+    networks: [private, egress]
+  worker:
+    image: ovael-backend:local
+    build: ./backend
+    command: [python, -m, adaptive_backend.worker]
+    env_file: ${OVAEL_ENV_FILE:-.env}
+    environment: *backend-environment
+    depends_on:
+      database: {condition: service_healthy}
+    volumes:
+      - private-files:/data
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=256m"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    mem_limit: 1536m
+    cpus: 2
+    healthcheck:
+      test: [CMD, python, -m, adaptive_backend.worker_health]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+    restart: unless-stopped
+    networks: [private, egress]
+  web:
+    build: ./frontend
+    environment:
+      OVAEL_DOMAIN: ${OVAEL_DOMAIN:?Set the public domain}
+    ports:
+      - "${OVAEL_BIND_ADDRESS:-127.0.0.1}:${OVAEL_HTTP_PORT:-80}:80"
+      - "${OVAEL_BIND_ADDRESS:-127.0.0.1}:${OVAEL_HTTPS_PORT:-443}:443"
+    depends_on: [api]
+    volumes: ["caddy-data:/data", "caddy-config:/config"]
+    restart: unless-stopped
+    networks: [private, egress]
+volumes:
+  postgres:
+  private-files:
+  caddy-data:
+  caddy-config:
+networks:
+  private:
+    internal: true
+  egress:

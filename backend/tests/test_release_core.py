@@ -281,7 +281,7 @@ def test_mcp_external_teaching_handoff_and_inbox(settings, tmp_path):
 
 
 def test_model_gateway_uses_mimo_runtime_configuration(settings, tmp_path, monkeypatch):
-    import adaptive_backend.models as models_mod
+    import adaptive_backend.harness.providers as models_mod
 
     captured = {}
 

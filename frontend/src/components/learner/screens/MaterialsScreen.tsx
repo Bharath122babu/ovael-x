@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import {
   AlertTriangle,
   BookOpenCheck,
@@ -9,6 +9,7 @@ import {
   Upload,
 } from "lucide-react";
 import { ovaelApi } from "../../../api/client";
+import { api } from "../../../api";
 import { useOvael } from "../../../context/OvaelContext";
 import type { DocumentRecord, LearningLaunch } from "../../../types";
 
@@ -25,6 +26,21 @@ export function MaterialsScreen({
   onLearn: (launch: LearningLaunch) => void;
 }) {
   const { documents, courses, subjects, refresh, setError, loading, error } = useOvael();
+
+  const hasPendingDocuments = documents.some(item => ["uploaded", "processing"].includes(item.status));
+  useEffect(() => {
+    if (!hasPendingDocuments) return;
+    let active = true;
+    let timer = 0;
+    let checks = 0;
+    const poll = async () => {
+      await refresh();
+      if (active && ++checks < 75) timer = window.setTimeout(() => void poll(), 2000);
+      else if (active) setError("Material processing is taking longer than expected. Reload to check the worker status.");
+    };
+    timer = window.setTimeout(() => void poll(), 2000);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [hasPendingDocuments, refresh, setError]);
 
   // Search & Filter State
   const [query, setQuery] = useState("");
@@ -49,6 +65,8 @@ export function MaterialsScreen({
   const [inspectDoc, setInspectDoc] = useState<DocumentRecord | null>(null);
   const [inspectPageText, setInspectPageText] = useState<string>("");
   const [inspectLoading, setInspectLoading] = useState(false);
+  const [inspectPage, setInspectPage] = useState(1);
+  const [inspectHash, setInspectHash] = useState("");
 
   // Drag and drop handlers
   const handleDragOver = (e: React.DragEvent) => {
@@ -168,18 +186,35 @@ export function MaterialsScreen({
   };
 
   // Open Document Details / Preview Modal
-  const openPreview = async (doc: DocumentRecord) => {
+  const openPreview = async (doc: DocumentRecord, pageNumber = 1) => {
     setInspectDoc(doc);
+    setInspectPage(pageNumber);
+    setInspectHash("");
     setInspectPageText("");
     setInspectLoading(true);
     try {
-      const page = await ovaelApi.documentPage(doc.document_id, 1);
-      setInspectPageText(page.text || "No text could be extracted from page 1.");
+      const page = await ovaelApi.documentPage(doc.document_id, pageNumber);
+      setInspectPageText(page.text || "");
+      setInspectHash(page.text_hash);
     } catch {
       setInspectPageText("Preview text unavailable or document has not yet completed page indexing.");
     } finally {
       setInspectLoading(false);
     }
+  };
+
+  const saveCorrection = async (text: string) => {
+    if (!inspectDoc || !inspectHash) return;
+    setInspectLoading(true);
+    try {
+      const updated = await api(`/v1/documents/${inspectDoc.document_id}/pages/${inspectPage}`, "PATCH", {
+        text, expected_version: inspectDoc.version || 1, expected_hash: inspectHash,
+      }) as DocumentRecord;
+      await refresh();
+      await openPreview(updated, inspectPage);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not save the correction.");
+    } finally { setInspectLoading(false); }
   };
 
   // Filtered documents list
@@ -272,7 +307,7 @@ export function MaterialsScreen({
         subjects={subjects}
         courses={courses}
         onUploadFile={upload}
-        ocrResult={ocrResult}
+        ocrResult={ocrResult ? { ...ocrResult, document: documents.find(item => item.document_id === ocrResult.document.document_id) || ocrResult.document } : null}
         onDismissOcrResult={() => setOcrResult(null)}
         onLearn={onLearn}
       />
@@ -394,6 +429,10 @@ export function MaterialsScreen({
         inspectDoc={inspectDoc}
         inspectPageText={inspectPageText}
         inspectLoading={inspectLoading}
+        pageNumber={inspectPage}
+        canCorrect={Boolean(inspectHash)}
+        onPageChange={(page) => { if (inspectDoc) void openPreview(inspectDoc, page); }}
+        onSavePage={saveCorrection}
         onClose={() => setInspectDoc(null)}
         onLearn={onLearn}
       />
