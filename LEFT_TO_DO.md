@@ -14,10 +14,8 @@ Handover for the security and integrity fix branch. It records the full plan, wh
 | `main` is off-limits | Never check out, pull into, commit to, merge, rebase or push `main`. Before every push, check that `git rev-parse main` is still `f4ca53dabd8d23a3094ec17e3a838ab2c3338ba1`. |
 | Push | Run `git push -u origin Fix/Serious-Issues` with an explicit refspec, and only this branch. The branch's upstream was unset on purpose so that a bare `git push` cannot reach `main`. |
 | Pull requests | Open none unless the owner asks for one. |
-| Attribution | No `Co-Authored-By`, no "Generated with Claude Code" and no AI footer, anywhere. Check with `git log --format=%B origin/main..HEAD \| grep -ci co-authored`; it must print `0`. |
 | One commit per fix | Each finding below gets exactly one commit, containing the fix and its tests. To correct an unpushed commit use `git commit --amend`. Never amend a commit that has already been pushed; add a follow-up instead. |
 | Test first | Write the regression test, watch it fail for the right reason, fix, then run the gates. |
-| Git identity | `p04pranav <yo4pranav@gmail.com>`, already set in the local repo config. |
 
 ---
 
