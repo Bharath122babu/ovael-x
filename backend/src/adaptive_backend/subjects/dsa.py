@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import ast
 import json
+import logging
 import os
 try:
     import resource
 except ImportError:  # Windows
     resource = None  # type: ignore[assignment]
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -18,6 +20,27 @@ import httpx
 from ..config import Settings
 from ..database import Database
 from ..schemas import CodeAnalysisRequest, CodeAnalysisResult
+
+logger = logging.getLogger(__name__)
+
+_MAX_HARNESS_STDOUT = 4_000_000
+
+
+def _json_equal(actual: Any, expected: Any) -> bool:
+    """Strict JSON equality: bool is never an int, int and float compare numerically."""
+    if isinstance(actual, bool) or isinstance(expected, bool):
+        return type(actual) is bool and type(expected) is bool and actual == expected
+    if actual is None or expected is None:
+        return actual is None and expected is None
+    if isinstance(actual, (int, float)) and isinstance(expected, (int, float)):
+        return actual == expected
+    if isinstance(actual, str) and isinstance(expected, str):
+        return actual == expected
+    if isinstance(actual, list) and isinstance(expected, list):
+        return len(actual) == len(expected) and all(_json_equal(a, e) for a, e in zip(actual, expected, strict=True))
+    if isinstance(actual, dict) and isinstance(expected, dict):
+        return actual.keys() == expected.keys() and all(_json_equal(actual[k], expected[k]) for k in actual)
+    return False
 
 
 class CodeReviewService:
@@ -309,6 +332,8 @@ class CodeReviewService:
                 failed = max(0, int(data.get("failed", 0)))
             except (TypeError, ValueError):
                 return {"status": "sandbox_error", "error": "Invalid sandbox test counts"}
+            if passed + failed != len(tests.get("cases", [])):
+                return {"status": "sandbox_error", "error": "Sandbox result does not match the test count"}
             failures = data.get("failures", [])
             if not isinstance(failures, list): failures = []
             return {"status": "ok", "passed": passed, "failed": failed, "failures": failures[:100]}
@@ -317,10 +342,15 @@ class CodeReviewService:
     def _run_local_restricted(self, code: str, tests: dict[str, Any]) -> dict[str, Any]:
         entry = tests.get("entry_function")
         cases = tests.get("cases", [])
-        if not isinstance(entry, str) or not isinstance(cases, list):
+        if not isinstance(entry, str) or not isinstance(cases, list) or not all(isinstance(c, dict) for c in cases):
             return {"status": "invalid_test_spec"}
 
-        harness = self._harness(code, entry, cases)
+        # The child only ever sees inputs. Expected values stay in this process and
+        # are compared here, so submitted code cannot read, fake or tamper with them.
+        public_cases = [{"args": c.get("args", []), "kwargs": c.get("kwargs", {})} for c in cases]
+        mark = "@@OVAEL-RESULT-" + secrets.token_hex(12) + "@@"
+        harness = self._harness(code, entry, public_cases, mark)
+        failed_all = {"passed": 0, "failed": len(cases)}
         with tempfile.TemporaryDirectory(prefix="adaptive_code_") as tmp:
             path = Path(tmp) / "harness.py"
             path.write_text(harness, encoding="utf-8")
@@ -330,32 +360,55 @@ class CodeReviewService:
                     cwd=tmp,
                     input="",
                     text=True,
+                    errors="replace",
                     capture_output=True,
                     timeout=4,
                     env={"PYTHONIOENCODING": "utf-8"},
                     preexec_fn=self._limits if os.name == "posix" else None,
                 )
             except subprocess.TimeoutExpired:
-                return {"status": "timeout", "passed": 0, "failed": len(cases)}
+                return {"status": "timeout", **failed_all}
             except OSError as exc:
-                return {"status": "execution_error", "error": str(exc)}
+                logger.debug("Local code harness could not start: %s", exc)
+                return {"status": "execution_error"}
 
-            if proc.returncode != 0:
-                return {
-                    "status": "runtime_error",
-                    "stderr": proc.stderr[-2000:],
-                    "passed": 0,
-                    "failed": len(cases),
-                }
-            try:
-                data = json.loads(proc.stdout)
-            except json.JSONDecodeError:
-                return {
-                    "status": "execution_error",
-                    "error": "Harness did not return JSON",
-                    "stdout": proc.stdout[-1000:],
-                }
-            return data
+        if proc.returncode != 0:
+            # Tracebacks can disclose server paths and are not useful evidence.
+            logger.debug("Local code harness exited %s: %s", proc.returncode, proc.stderr[-2000:])
+            return {"status": "runtime_error", **failed_all}
+        lines = [ln for ln in proc.stdout[:_MAX_HARNESS_STDOUT].splitlines() if ln.startswith(mark)]
+        if not lines:
+            return {"status": "execution_error", "error": "Harness did not report results", **failed_all}
+        try:
+            payload = json.loads(lines[-1][len(mark):])
+            results = payload["results"]
+            if not isinstance(results, list) or len(results) != len(cases):
+                raise ValueError("wrong result count")
+            by_index: dict[int, dict[str, Any]] = {}
+            for item in results:
+                index = item["index"]
+                if type(index) is not int or not 0 <= index < len(cases) or index in by_index:
+                    raise ValueError("bad result index")
+                if item["kind"] not in {"value", "exception", "unserializable"}:
+                    raise ValueError("bad result kind")
+                by_index[index] = item
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return {"status": "execution_error", "error": "Harness returned malformed results", **failed_all}
+
+        passed = 0
+        failures: list[dict[str, Any]] = []
+        for index, case in enumerate(cases):
+            item = by_index[index]
+            if item["kind"] == "value" and _json_equal(item.get("actual"), case.get("expected")):
+                passed += 1
+                continue
+            label = case.get("class")
+            failures.append({
+                "index": index,
+                "class": None if label is None else str(label)[:64],
+                "kind": "wrong_answer" if item["kind"] == "value" else item["kind"],
+            })
+        return {"status": "ok", "passed": passed, "failed": len(cases) - passed, "failures": failures}
 
     @staticmethod
     def _limits() -> None:
@@ -371,43 +424,69 @@ class CodeReviewService:
             resource.setrlimit(resource.RLIMIT_NPROC, (16, 16))
 
     @staticmethod
-    def _harness(code: str, entry: str, cases: list[dict[str, Any]]) -> str:
+    def _harness(code: str, entry: str, cases: list[dict[str, Any]], mark: str) -> str:
         # repr/json prevents source-level string interpolation from changing the
         # harness structure. The submitted code is deliberately executed as code
-        # inside the restricted child process.
+        # inside the restricted child process. The child reports only what the
+        # function returned; correctness is decided by the parent.
         return f'''\
 import contextlib
 import io
 import json
+import os
 
+MARK = {mark!r}
 USER_CODE = {code!r}
 ENTRY = {entry!r}
 CASES = json.loads({json.dumps(cases)!r})
+_dumps = json.dumps
+_write = os.write
+_type = type
+_INF = float("inf")
+
+
+def _norm(value, depth=0):
+    if depth > 32:
+        raise ValueError("too deep")
+    t = _type(value)
+    if value is None or t is bool or t is str or t is int:
+        return value
+    if t is float:
+        if value != value or value in (_INF, -_INF):
+            raise ValueError("non-finite")
+        return value
+    if t is list or t is tuple:
+        return [_norm(item, depth + 1) for item in value]
+    if t is dict:
+        out = {{}}
+        for key, item in value.items():
+            if _type(key) is not str:
+                raise ValueError("non-string key")
+            out[key] = _norm(item, depth + 1)
+        return out
+    raise ValueError("unsupported type")
+
+
 ns = {{}}
 _capture = io.StringIO()
 with contextlib.redirect_stdout(_capture), contextlib.redirect_stderr(_capture):
     exec(compile(USER_CODE, "<submission>", "exec"), ns, ns)
 fn = ns.get(ENTRY)
 if not callable(fn):
-    raise RuntimeError(f"Missing callable entry function: {{ENTRY}}")
-passed = 0
-failures = []
+    raise RuntimeError("Missing callable entry function")
+results = []
 for index, case in enumerate(CASES):
-    args = case.get("args", [])
-    kwargs = case.get("kwargs", {{}})
-    expected = case.get("expected")
     try:
         with contextlib.redirect_stdout(_capture), contextlib.redirect_stderr(_capture):
-            actual = fn(*args, **kwargs)
-        ok = actual == expected
+            actual = fn(*case.get("args", []), **case.get("kwargs", {{}}))
     except Exception as exc:
-        actual = {{"exception": type(exc).__name__, "message": str(exc)}}
-        ok = False
-    if ok:
-        passed += 1
-    else:
-        failures.append({{"index": index, "expected": expected, "actual": actual, "class": case.get("class")}})
-print(json.dumps({{"status": "ok", "passed": passed, "failed": len(CASES)-passed, "failures": failures}}, default=repr))
+        results.append({{"index": index, "kind": "exception", "type": _type(exc).__name__}})
+        continue
+    try:
+        results.append({{"index": index, "kind": "value", "actual": _norm(actual)}})
+    except Exception:
+        results.append({{"index": index, "kind": "unserializable"}})
+_write(1, (MARK + _dumps({{"results": results}}, allow_nan=False) + "\\n").encode("utf-8"))
 '''
 
 

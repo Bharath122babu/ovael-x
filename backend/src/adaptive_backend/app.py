@@ -71,6 +71,13 @@ class Services:
         self.adaptive = AdaptiveEngine(self.db, self.memory, self.learner, settings)
         self.subjects = SubjectRegistry(self.db)
         self.code = CodeReviewService(self.db, settings)
+        if settings.allow_local_code_execution and not settings.external_sandbox_url and (
+            settings.auth_required or not settings.debug
+        ):
+            logging.getLogger(__name__).warning(
+                "ADAPTIVE_ALLOW_LOCAL_CODE_EXECUTION runs learner code on this host without a real sandbox "
+                "(submitted code can read local files). Use ADAPTIVE_EXTERNAL_SANDBOX_URL for anything shared."
+            )
         self.theory = TheoryService(self.db, self.retrieval, self.models)
         self.ocr = OCRService(settings)
         self.speech = SpeechService(settings)
