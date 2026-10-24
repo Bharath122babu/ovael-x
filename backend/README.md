@@ -4,6 +4,8 @@ The FastAPI backend for OVAEL-X (package `ovael-backend`, version 5.0.0). It con
 
 For the architecture, diagrams, and design principles, see the [project README](../README.md). For release verification and known limits, see [`RELEASE_AUDIT.md`](../RELEASE_AUDIT.md). For the decision-first design rationale, see [`ARCHITECTURE_DECISION_AI.md`](ARCHITECTURE_DECISION_AI.md).
 
+The API and durable worker share PostgreSQL in production. SQLite supports local use. Chat context inspection, the graded learner model and reviewed subject-harness profiles have separate ownership and memory boundaries. Operational migration, library promotion and restore procedures are in [OPERATIONS.md](../docs/implementation/OPERATIONS.md).
+
 ## Install and run
 
 Requires Python 3.11 or newer.
@@ -14,6 +16,8 @@ source .venv/bin/activate          # Windows PowerShell: .venv\Scripts\Activate.
 python -m pip install -c constraints-tested.txt -e '.[test]'
 uvicorn adaptive_backend.app:create_app --factory --host 127.0.0.1 --port 8000
 ```
+
+Run `python -m adaptive_backend.worker` from a second terminal using the same environment and database configuration.
 
 Optional extras:
 
@@ -47,6 +51,12 @@ All settings are read from environment variables by `Settings.from_env` in `src/
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `ADAPTIVE_DB_PATH` | `./data/adaptive_learning.db` | SQLite database file |
+| `OVAEL_DATABASE_URL` | unset | PostgreSQL connection URL; required for production |
+| `OVAEL_PRODUCTION` | `false` | Enforce production authentication, transport and storage configuration |
+| `OVAEL_LIVE_MODELS_ENABLED` | `false` | Separate production provider-spending gate |
+| `OVAEL_AGENT_EXECUTION_ENABLED` | `false` | Enable the specialist/reviewer execution path |
+| `OVAEL_HARNESS_LIBRARY_DIR` | unset | Reviewed subject-scoped guidance manifests and Markdown index |
+| `OVAEL_HARNESS_RECIPE_PATH` | unset | Reviewed fallback context/tool recipe |
 | `OVAEL_STORAGE_DIR` | `./data/uploads` | Uploaded material |
 | `OVAEL_MAX_UPLOAD_BYTES` | `104857600` (100 MiB) | Largest accepted upload; minimum 1 MiB |
 | `OVAEL_MAX_DOCUMENT_PAGES` | `4000` | Page, slide, or section limit per document (1 to 20000) |
@@ -94,16 +104,18 @@ The learner demo is offline by default. To use OpenRouter, set `OPENROUTER_API_K
 
 The official SDK's Streamable HTTP endpoint is `/mcp/`; `/mcp` redirects to it. `/mcp-legacy` is the separate limited compatibility RPC endpoint. The frontend dev proxy forwards `/mcp`, including subpaths, to the backend. For the local learner demo, `OVAEL_PUBLIC_BASE_URL` defaults to `http://127.0.0.1:5173`, so generated connection URLs and conversation handoffs use the frontend origin. In production set it to the externally reachable origin, proxy `/mcp/` to the backend, and configure `OVAEL_TRUSTED_HOSTS` and `OVAEL_ALLOWED_ORIGINS` for that deployment.
 
-The learner can discover and call another server through Settings → Integrations and `POST /v1/connections/servers/query`. Configure `ADAPTIVE_MCP_ALLOWED_HOSTS` as a comma-separated list of exact permitted hostnames. Remote servers require HTTPS; explicitly allowed loopback hosts may use HTTP. The client uses the official SDK, optional request-only bearer credentials, explicit calls to tools with `readOnlyHint: true`, and bounded text output. Server annotations are advisory. OAuth, stdio, persistent external credentials, and automatic model tool execution are not implemented by this UI.
+The learner uses Settings → Integrations and the backend MCP workflow. Configure exact permitted hosts and a reviewed tool policy; remote servers require HTTPS. A prompt can select a permitted service/tool automatically, while side effects require approval of the exact prepared action. Server annotations do not grant permissions. Credentials are supplied for the request, calls use single-use receipts, and connections close between operations. Unknown remote outcomes are not blindly retried. Provider configuration and protocol details are in [MCP_INTEGRATION.md](../docs/implementation/MCP_INTEGRATION.md).
 
-### Deep research
+### Session context and source research
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `OVAEL_RLM_ENABLED` | `true` | Enable the bounded deep-research path |
-| `OVAEL_RLM_MAX_DEPTH` | `1` | Planning depth (0 to 2) |
+| `OVAEL_RLM_ENABLED` | `true` | Enable extended current-chat inspection; also retained by the legacy non-chat research adapter |
+| `OVAEL_RLM_MAX_DEPTH` | `1` | Non-chat source-research planning depth (0 to 2) |
 | `OVAEL_RLM_MAX_CALLS` | `4` | Call ceiling for stand-alone research outside a learner turn (1 to 12) |
 | `OVAEL_RLM_CONTEXT_CHARS` | `14000` | Context size for research synthesis (2000 to 100000) |
+
+`rlm.py` supplies current-session context, bounded search/read capabilities and answering preferences. Completed turns are retained/recalled only in server-memory mode with consent; local-first uses client-supplied context. `source_research.py` owns separate factual expansion. Both remain within their host capability and call limits. Neither changes model weights or grants new tool permissions.
 
 ### Adaptivity
 
@@ -133,6 +145,6 @@ The learner can discover and call another server through Settings → Integratio
 
 FFmpeg must be on PATH for audio/video material extraction. Image text extraction requires local Tesseract or a configured vision provider; recorded answers and media transcription require a configured speech adapter. These are runtime dependencies, not frontend capabilities that can be enabled by showing a button. Materials accepts documents, images, audio, and video in one upload flow, and failed extraction can be retried with `POST /v1/documents/{document_id}/retry` after setup is corrected. The retry preserves the original file and document ID and enforces ownership.
 
-The learner UI accepts material up to 50 MB. Scanned PDFs render one bounded page at a time and attempt up to 30 new pages per pass. Successful page text is reused by subsequent retries; `ready_partial` documents expose a continuation control and available/total page counts. Speech answer clips retain their separate 25 MB service limit. PDF rendering uses pypdfium2 under a process-wide lock; OCR still requires a working text-recognition engine. The local adapter is not a background production worker queue.
+The learner UI accepts material up to 50 MB. Scanned PDFs render one bounded page at a time and attempt up to 30 new pages per pass. Successful page text is reused; `ready_partial` documents expose continuation and available/total page counts. The durable worker processes queued continuations. Speech answer clips retain their separate 25 MB service limit. PDF rendering uses pypdfium2 under a process-wide lock; OCR still requires a working recognition engine. Remote model-backed media also obeys production capability/spending gates; an endpoint setting alone does not establish availability.
 
 `GET /v1/learning/sessions/{id}/review` returns an owner-scoped activity receipt; `POST` to that path optionally requests one bounded model summary. Neither operation creates learning evidence. `PATCH /v1/profile/study-preferences` stores format, pacing, and plain-language preferences for future explanations. Public illustration search and explicit vision explanation use `/v1/learning/illustrations` and `/v1/learning/illustrations/explain`; upstream availability is independent of endpoint implementation.

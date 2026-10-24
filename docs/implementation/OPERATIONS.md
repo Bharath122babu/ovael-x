@@ -109,4 +109,35 @@ Proposed starting targets remain at most 24 hours of backup data loss and a four
 
 ## Release gate
 
+### Learning model schema and replay
+
+Schema 11 adds `adaptive_posteriors`, an internal finite-grid distribution keyed to the existing learner/concept state. Parent erasure cascades to the posterior. Evidence records remain authoritative. SQLite initialization creates a distinct `.pre-v11-*.bak` before upgrading an existing database; PostgreSQL changes run inside the schema-migration transaction. Keep a compatible database/private-file backup before deploying a new schema. An older binary must use its compatible snapshot for rollback.
+
+Existing scalar learner states require an explicit replay to remove earlier repeat-exposure effects. The operator tool defaults to inventory; it does not change evidence or call models. Stop conflicting maintenance/writes and retain the backup before applying it:
+
+```powershell
+cd backend
+python scripts/rebuild_learning_state.py --database-env OVAEL_DATABASE_URL --user-id USER_ID
+python scripts/rebuild_learning_state.py --database-env OVAEL_DATABASE_URL --user-id USER_ID --apply
+```
+
+For local SQLite use `--database runtime/example.db` instead. The account must currently consent to saved personalization. Rebuild runs transactionally and verifies the retained evidence count. PostgreSQL role access and database URLs belong in the operator environment, not command-line passwords or version control. No real deployment rebuild is implied by passing regression tests.
+
+### Reviewed subject harness library
+
+Set `OVAEL_HARNESS_LIBRARY_DIR` to an operator-owned persistent directory shared readably with the API and relevant workers. The runtime resolves exact subject IDs to hashed manifest names. `INDEX.md` is a human-readable view; it does not grant authority. Profile hashes are pinned to tasks.
+
+The consuming specialist path requires `OVAEL_AGENT_EXECUTION_ENABLED=true`; production provider calls still require the separate live-spending gate and provider configuration.
+
+```powershell
+cd backend
+python scripts/harness_recipes.py subject-propose --subject BIO --issue too_complex --issue missing_example
+python scripts/harness_recipes.py evaluate --recipe candidate.json --baseline-trials baseline.json --candidate-trials candidate-trials.json
+python scripts/harness_recipes.py subject-promote --report report.json --library PATH_TO_LIBRARY --approve-report-sha256 REVIEWED_REPORT_SHA256
+```
+
+`subject-propose` prints three unevaluated candidates; save the chosen candidate's `recipe` object as `candidate.json`. Measurements come from an independent runner and frozen development/held-out cases, not from the proposing agent. Select/freeze the candidate using development evidence before the final held-out admission check. Subject-guidance trials must include grounding, instruction-safety and education-quality measurements in addition to correctness, scope/privacy, cost and latency. A passing structural gate is not a substitute for trustworthy measurements.
+
+Promotion preserves a `.previous` manifest. Restore a reviewed prior subject manifest with `harness_recipes.py rollback --previous PREVIOUS_FILE --destination ORIGINAL_SUBJECT_MANIFEST --approve-report-sha256 PREVIOUS_REPORT_SHA256`. Rebuild the library index through a subsequent `subject-promote` of that same reviewed report if needed. The index is descriptive; runtime reads the validated manifest directly. No subject profile is promoted automatically from private chat feedback, and no model can write this library through the teaching tool registry.
+
 Review STATUS.md, CI results and the approved plan before external release. Staging provider quality/cost evaluation, the named 25-session one-hour soak, external monitoring/alert delivery, host hardening, backup retention/off-host storage, consented learner pilot and production-domain/TLS verification must have evidence. Do not convert a local passing test into a claim that all these gates passed.

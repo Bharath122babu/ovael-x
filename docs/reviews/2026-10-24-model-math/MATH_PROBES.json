@@ -1,0 +1,164 @@
+{
+  "question_id_repeat_and_replay": {
+    "live": {
+      "user_id": "audit-question_id",
+      "concept_id": "binary_search",
+      "mastery_belief": 0.9999989484711436,
+      "confidence": 0.7897758961865714,
+      "evidence_count": 9,
+      "last_observed_at": "2026-10-24T17:38:31.547253Z",
+      "status": "verified",
+      "recurrence_count": 0
+    },
+    "replayed": {
+      "user_id": "audit-question_id",
+      "concept_id": "binary_search",
+      "mastery_belief": 0.9999989484711436,
+      "confidence": 0.4823675380793113,
+      "evidence_count": 9,
+      "last_observed_at": "2026-10-24T17:38:31.547253Z",
+      "status": "developing",
+      "recurrence_count": 0
+    },
+    "ability": {
+      "user_id": "audit-question_id",
+      "subject_id": "DSA",
+      "concept_id": "binary_search",
+      "theta": 1.8966530064764466,
+      "variance": 0.3813262227267216,
+      "target_difficulty": 0.7554900321794642,
+      "difficulty_band": "hard",
+      "observations": 9,
+      "micro_stage_position": 0,
+      "behavior_profile": "independent_success"
+    }
+  },
+  "generated_item_id_repeat_and_replay": {
+    "live": {
+      "user_id": "audit-generated_item_id",
+      "concept_id": "binary_search",
+      "mastery_belief": 0.9999989484711436,
+      "confidence": 0.4823675380793113,
+      "evidence_count": 9,
+      "last_observed_at": "2026-10-24T17:38:32.475831Z",
+      "status": "developing",
+      "recurrence_count": 0
+    },
+    "replayed": {
+      "user_id": "audit-generated_item_id",
+      "concept_id": "binary_search",
+      "mastery_belief": 0.9999989484711436,
+      "confidence": 0.4823675380793113,
+      "evidence_count": 9,
+      "last_observed_at": "2026-10-24T17:38:32.475831Z",
+      "status": "developing",
+      "recurrence_count": 0
+    },
+    "ability": {
+      "user_id": "audit-generated_item_id",
+      "subject_id": "DSA",
+      "concept_id": "binary_search",
+      "theta": 1.8966530064764466,
+      "variance": 0.3813262227267216,
+      "target_difficulty": 0.7554900321794642,
+      "difficulty_band": "hard",
+      "observations": 9,
+      "micro_stage_position": 0,
+      "behavior_profile": "independent_success"
+    }
+  },
+  "standard_bkt_equation": {
+    "posterior": 0.5294117647058822,
+    "after_learning": 0.5999999999999999
+  },
+  "zero_evaluator_confidence_weight": {
+    "bkt": 0.1,
+    "irt": 0.1
+  },
+  "boolean_guessing_clip": {
+    "configured_c": 0.5,
+    "effective_c": 0.35,
+    "implemented_probability_at_theta_b_zero": 0.675,
+    "correct_3pl_probability_at_theta_b_zero": 0.75
+  },
+  "fisher_formula_check": {
+    "implemented": 0.36472528043113206,
+    "finite_difference": 0.36472528041659835
+  },
+  "near_zero_weight_grid_boundary": {
+    "before": {
+      "mean": 3.95,
+      "variance": 0.25
+    },
+    "after": {
+      "mean": 3.597417567004066,
+      "variance": 0.09921987900318313
+    }
+  },
+  "target_solver_ignores_guessing": {
+    "desired_success": 0.65,
+    "target_difficulty": 0.43938119776672313,
+    "actual_success_with_effective_c": 0.7725
+  },
+  "gaussian_projection_order_effect": {
+    "items": [
+      [
+        0.9,
+        1.0
+      ],
+      [
+        0.1,
+        0.0
+      ]
+    ],
+    "forward": [
+      0.5100688571214529,
+      0.8910125049127007
+    ],
+    "reverse": [
+      -0.5100688571214552,
+      0.891012504912709
+    ],
+    "mean_difference": 1.020137714242908
+  },
+  "rlm_merge_coverage": {
+    "queried": [
+      "branch1",
+      "branch2",
+      "branch3"
+    ],
+    "retained": [
+      "base-0",
+      "base-1",
+      "base-2",
+      "base-3",
+      "base-4",
+      "base-5",
+      "base-6",
+      "base-7",
+      "branch1-0",
+      "branch1-1",
+      "branch1-2",
+      "branch1-3",
+      "branch1-4",
+      "branch2-0"
+    ],
+    "first_four_teaching_excerpts": [
+      "base-0",
+      "base-1",
+      "base-2",
+      "base-3"
+    ],
+    "degraded": false
+  },
+  "depth_two_shared_budget": {
+    "calls_used": 3,
+    "remaining": 0,
+    "minimum_needed_for_draft_and_review": 2
+  },
+  "supervisor_only_research": {
+    "calls_used": 0,
+    "mode": "rag",
+    "degraded": true
+  }
+}
