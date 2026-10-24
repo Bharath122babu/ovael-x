@@ -616,4 +616,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(mcp_client_router)
     from .education_api import router as education_router
     app.include_router(education_router)
+    from .text_courses import router as text_course_router
+    app.include_router(text_course_router)
     return app

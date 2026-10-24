@@ -278,7 +278,9 @@ class DecisionKernel:
             user_id=content_user_id,
             subject_id=subject_id,
             concept_id=target,
-            query=retrieval_query or query or target,
+            # An explicit chapter opening browses its pinned page, rather than
+            # requiring words like "continue" to overlap with the source text.
+            query='' if session_state.get('chapter_intro') and session_state.get('attachments') else (retrieval_query or query or target),
             course_id=course_id,
             document_ids=[a['document_id'] for a in session_state.get('attachments', [])] or None,
             page_ranges={a['document_id']: (a['first_page'], a['last_page']) for a in session_state.get('attachments', [])} or None,

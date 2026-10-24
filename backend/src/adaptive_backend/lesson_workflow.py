@@ -9,6 +9,7 @@ import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from .teaching_context import Attachment, authorized_attachments
 
 
 class LessonStep(BaseModel):
@@ -16,13 +17,14 @@ class LessonStep(BaseModel):
     step_id: str = Field(pattern=r'^[a-z0-9][a-z0-9_-]{0,63}$')
     concept_id: str = Field(min_length=1, max_length=128)
     title: str = Field(min_length=1, max_length=160)
-    prerequisites: list[str] = Field(default_factory=list, max_length=12)
+    prerequisites: list[str] = Field(default_factory=list, max_length=64)
+    material: Attachment | None = None
 
 
 class LessonPlan(BaseModel):
     model_config = ConfigDict(extra='forbid')
     goal: str = Field(min_length=1, max_length=1000)
-    steps: list[LessonStep] = Field(min_length=1, max_length=12)
+    steps: list[LessonStep] = Field(min_length=1, max_length=64)
     expected_revision: int = Field(default=0, ge=0)
     skip_probe: bool = True
 
@@ -84,6 +86,8 @@ def install(services, user_id, row, state, proposal):
         concept = services.db.fetchone('SELECT subject_id FROM concepts WHERE concept_id=?', (step.concept_id,))
         if not concept or concept['subject_id'] != row['subject_id']:
             raise ValueError('Lesson concept is outside this session subject')
+        if step.material:
+            authorized_attachments(services.db, user_id, row['course_id'], [step.material.model_dump()])
     state['lesson'] = {'revision': previous.get('revision', 0) + 1, 'goal': proposal.goal,
         'steps': [step.model_dump() for step in proposal.steps],
         'phase': 'teach' if proposal.skip_probe else 'probe', 'probe_turns': 0,
@@ -105,6 +109,7 @@ def control(state, command):
     if lesson['phase'] == 'complete':
         raise ValueError('This lesson is complete')
     if command.action == 'next_step':
+        state['current_move'] = None
         ids = [step['step_id'] for step in lesson['steps']]
         index = ids.index(lesson['current_step'])
         lesson['visited'] = list(dict.fromkeys([*lesson['visited'], lesson['current_step']]))
@@ -153,6 +158,26 @@ def capsule(state, goal):
     """Never includes hidden keys, scores inferred from prose, or instructions."""
     return {'goal_untrusted': str(goal or '')[:1000],
         'learner_clarifications_untrusted': (state.get('session_capsule') or {}).get('learner_clarifications_untrusted', [])[-8:],
-        'lesson': public_lesson(state),
+        'lesson': compact_lesson(state),
         'active_question': {'item_id': state['active_assessment']['item_id']}
             if state.get('active_assessment') else None}
+
+
+def compact_lesson(state):
+    """Only the active chapter enters a model prompt, even for long courses."""
+    lesson = state.get('lesson')
+    if not lesson:
+        return None
+    return {key: lesson[key] for key in ('goal', 'phase', 'current_step', 'progress_meaning')} | {
+        'step_count': len(lesson['steps']), 'visited_count': len(lesson['visited']),
+        'current': next((step for step in lesson['steps'] if step['step_id'] == lesson['current_step']), None)}
+
+
+def focus_material(db, user, course_id, state):
+    """Resolve the selected chapter afresh; never persist the reduced view."""
+    lesson = state.get('lesson') or {}
+    step = next((step for step in lesson.get('steps', []) if step['step_id'] == lesson.get('current_step')), {})
+    if step.get('material'):
+        return {**state, 'attachments': authorized_attachments(db, user, course_id, [step['material']]),
+            'chapter_intro': not state.get('current_move')}
+    return state

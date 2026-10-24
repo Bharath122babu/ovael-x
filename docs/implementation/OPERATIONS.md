@@ -111,7 +111,7 @@ Proposed starting targets remain at most 24 hours of backup data loss and a four
 
 ### Learning model schema and replay
 
-Schema 11 adds `adaptive_posteriors`, an internal finite-grid distribution keyed to the existing learner/concept state. Parent erasure cascades to the posterior. Evidence records remain authoritative. SQLite initialization creates a distinct `.pre-v11-*.bak` before upgrading an existing database; PostgreSQL changes run inside the schema-migration transaction. Keep a compatible database/private-file backup before deploying a new schema. An older binary must use its compatible snapshot for rollback.
+Schema 12 retains `adaptive_posteriors`, the internal finite-grid distribution keyed to existing learner/concept state, and adds `text_course_plans` for personal course outlines and recoverable ingestion. Course/account erasure cascades to saved outlines. Pending source text is cleared from the plan after the document service owns the upload; original source bytes remain in normal document storage. Evidence records remain authoritative. SQLite initialization creates a distinct `.pre-v12-*.bak` before upgrading an existing database; PostgreSQL changes run inside the schema-migration transaction. Keep a compatible database/private-file backup before deploying a new schema. An older binary must use its compatible snapshot for rollback.
 
 Existing scalar learner states require an explicit replay to remove earlier repeat-exposure effects. The operator tool defaults to inventory; it does not change evidence or call models. Stop conflicting maintenance/writes and retain the backup before applying it:
 

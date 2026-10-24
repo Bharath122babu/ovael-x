@@ -86,6 +86,8 @@ def _run_turn(s, *, user_id, session_id, turn, idempotency_key, committed_reques
         if prior and prior["status"] == "completed":
             return replay(s.db, prior, row)
         _access(s, user_id, row)
+        if (s.db.loads(row['state_json'], {}).get('lesson') or {}).get('phase') == 'complete':
+            raise ValueError('This lesson is complete; create a new lesson to continue teaching')
         recoverable = bool(prior and prior['status'] == 'evidence_committed' and row['pending_turn_id'] == prior['turn_id'])
         _active_run(s, recoverable=recoverable)
         if row["pending_turn_id"] and (not prior or row["pending_turn_id"] != prior["turn_id"]):

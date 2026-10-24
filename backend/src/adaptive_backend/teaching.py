@@ -19,6 +19,7 @@ from .assessment_evidence import AssessmentEvidenceEngine, AnswerSubmission, Eva
 from .model_contracts import AssessmentVerdict
 from .turn_runtime import SessionLocks
 from .learning_transactions import run_turn
+from .lesson_workflow import LessonPlan
 from .database import Database
 from .memory import MemoryService
 from .harness.providers import ModelGateway, ModelUnavailable
@@ -90,6 +91,7 @@ class LearningSessionStart(BaseModel):
     context_capsule: dict[str, Any] = Field(default_factory=dict)
     attachments: list[dict[str, Any]] = Field(default_factory=list, max_length=20)
     interaction: Literal['study', 'chat'] = 'study'
+    lesson_plan: LessonPlan | None = None
 
 
 class LearningTurnInput(BaseModel):
@@ -312,6 +314,11 @@ class TeachingService:
                     now,
                 ),
             )
+            if request.lesson_plan:
+                from .lesson_workflow import install
+                install(self, user_id, {'subject_id': request.subject_id, 'course_id': request.course_id,
+                    'pending_turn_id': None}, state, request.lesson_plan)
+                self._save_state(session_id, user_id, state)
         move, plan = self._next_move(
             learner_user_id=learner_user_id,
             content_user_id=user_id,
@@ -348,6 +355,7 @@ class TeachingService:
             "status": "active",
             'subject_id': request.subject_id, 'concept_id': request.concept_id,
             'course_id': request.course_id, 'attachments': attachments, 'interaction': request.interaction,
+            'lesson': state.get('lesson'),
             "move": move.model_dump(mode="json"),
             "state_delta": state["state_delta"],
             "decision_summary": plan.summary,
@@ -666,7 +674,11 @@ class TeachingService:
             history = self._conversation_history(content_user_id, self._session(content_user_id, teaching_session_id), session_state)[-6:]
         from .lesson_workflow import current_concept
         concept_id = current_concept(session_state, concept_id)
+        from .lesson_workflow import focus_material
+        session_state = focus_material(self.db, content_user_id, course_id, session_state)
         phase = (session_state.get('lesson') or {}).get('phase')
+        if phase == 'teach' and not session_state.get('current_move') and learner_intent == 'answer':
+            learner_intent = 'need_explanation'
         if phase in {'probe', 'practice', 'review'}:
             mode = 'calibration' if phase == 'probe' else phase
         from .material_content import terms

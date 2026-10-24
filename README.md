@@ -503,6 +503,25 @@ flowchart LR
 - **Retrieval.** PostgreSQL full-text search in production and SQLite FTS5 locally, with a lexical fallback. Results are scoped to globally verified material, the requester's own material, and accessible course material.
 - **Source research.** Non-chat workflows can propose bounded subqueries, retrieve branch evidence and report coverage while reserving downstream work. Teaching sessions use scoped source retrieval plus their current-chat context loop.
 
+### Text-first personal courses
+
+A learner can paste material, preview its chapter structure and goal, and create a private course without a teacher account. Planning uses source headings (or bounded text sections), costs no model calls, and can be replaced with reviewed chapter titles/text before creation. It does not infer a complete curriculum or certify copied AI text as correct. See the [text course API guide](docs/implementation/TEXT_COURSES.md).
+
+```mermaid
+flowchart LR
+    Paste[Paste text and learning goal] --> Preview[Review source-derived chapters]
+    Preview --> Course[Private course and durable plan]
+    Course --> Ingest[Queued source ingestion]
+    Ingest --> Session[Resumable lesson session]
+    Session --> Chapter[Current chapter source page]
+    Chapter --> Harness[Bounded teaching harness]
+    Harness --> Learner[Text explanation and practice]
+    Learner --> Control[Explicit next chapter control]
+    Control --> Session
+```
+
+The complete syllabus stays in storage. Model context carries the current step, bounded source excerpts and session memory. Opening another chapter changes its concept and pinned source page; navigation never grants mastery. Courses currently accept up to 64 chapters and 200,000 characters. Speech and frontend controls are separate capabilities.
+
 ### Source authority in a course
 
 Each course has a source policy, its "constitution". Class courses default to teacher material being the authority, with outside knowledge excluded unless the teacher allows it.
@@ -557,7 +576,7 @@ stateDiagram-v2
 - Private runtime subjects have explicit owners. Closed-source courses cannot fall back to the shared question bank; unavailable permitted content is labelled.
 - Temporary local-first shadows expire after 24 hours of inactivity. Startup and a 60-second background sweep handle absent owners; completion cleans immediately.
 
-Database schema v8 upgrades run in one SQLite transaction. Existing pre-v8 teaching databases receive a `*.pre-v8-<id>.bak` snapshot using SQLite's backup API before upgrade; keep these backups private. To roll back, stop all application workers, preserve the current database and WAL/SHM files, restore the snapshot at the configured database path, and run the compatible prior backend. Restore tests cover the v7 upgrade snapshot and failed-upgrade rollback; production disaster recovery remains untested.
+Database schema v12 upgrades run in one SQLite transaction. Existing older teaching databases receive a `*.pre-v12-<id>.bak` snapshot using SQLite's backup API before upgrade; keep these backups private. PostgreSQL upgrades run under its migration advisory lock and transaction. To roll back, stop all application workers, preserve the current database and private files, restore a compatible snapshot, and run the prior backend. Restore tests cover the v7 upgrade snapshot and failed-upgrade rollback; production disaster recovery remains untested.
 
 ### Learner controls
 
@@ -721,6 +740,7 @@ The `/v1` API is the application interface. FastAPI also serves interactive docu
 | Health and system | `GET /v1/health`, `GET /v1/system/decision`, `GET /v1/judge/latest` |
 | Authentication | `POST /v1/auth/register`, `login`, `refresh`, `logout`, `logout-all`, `change-password`, `recover`, `recovery-key`; `GET /v1/auth/me`, `GET`/`DELETE /v1/auth/sessions`, `DELETE /v1/auth/account`; `GET /v1/profile` |
 | Courses and topics | `GET`/`POST /v1/courses`, `GET`/`PATCH`/`DELETE /v1/courses/{id}`, `GET`/`POST /v1/courses/{id}/concepts`, `GET /v1/subjects` |
+| Text-first courses | `POST /v1/study-courses/preview`, `POST /v1/study-courses` (requires `Idempotency-Key`), `GET /v1/study-courses/{id}`, `POST /v1/study-courses/{id}/start` |
 | Course sources | `GET`/`PATCH /v1/courses/{id}/source-constitution`, `GET /v1/courses/{id}/sources`, `PATCH /v1/courses/{id}/sources/{document_id}`, `POST`/`DELETE /v1/courses/{id}/personal-sources`, `GET /v1/courses/{id}/learning-ir`, `POST /v1/courses/{id}/package` |
 | Course graphs | `POST`/`GET /v1/courses/{id}/graph/proposals`, `PUT .../{revision_id}`, `POST .../{revision_id}/approve`, `GET /v1/courses/{id}/graph`, `GET /v1/courses/{id}/runtime-spec` |
 | Documents and jobs | `POST /v1/documents/upload`, `GET /v1/documents`, `GET`/`DELETE /v1/documents/{id}`, `GET /v1/documents/{id}/pages/{page_no}`, `POST /v1/documents/{id}/route`, `GET /v1/jobs`, `GET /v1/jobs/{id}`, `POST /v1/jobs/{id}/cancel` |

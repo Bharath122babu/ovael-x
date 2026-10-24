@@ -1,6 +1,17 @@
 """Additive, dialect-neutral schema for durable work and readable memory."""
 
 PRODUCTION_SCHEMA = """
+CREATE TABLE IF NOT EXISTS text_course_plans (
+    course_id TEXT PRIMARY KEY REFERENCES courses(course_id) ON DELETE CASCADE,
+    owner_user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    subject_id TEXT NOT NULL REFERENCES subjects(subject_id),
+    request_key TEXT NOT NULL,
+    request_hash TEXT NOT NULL,
+    plan_json TEXT NOT NULL,
+    source_text TEXT NOT NULL,
+    document_id TEXT,
+    UNIQUE(owner_user_id,request_key)
+);
 CREATE TABLE IF NOT EXISTS adaptive_posteriors (
     user_id TEXT NOT NULL,
     subject_id TEXT NOT NULL,

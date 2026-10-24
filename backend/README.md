@@ -6,6 +6,8 @@ For the architecture, diagrams, and design principles, see the [project README](
 
 The API and durable worker share PostgreSQL in production. SQLite supports local use. Chat context inspection, the graded learner model and reviewed subject-harness profiles have separate ownership and memory boundaries. Operational migration, library promotion and restore procedures are in [OPERATIONS.md](../docs/implementation/OPERATIONS.md).
 
+For pasted material → reviewed chapters → sequential text teaching, use the backend [text course API](../docs/implementation/TEXT_COURSES.md). It creates personal courses without a teacher account and resumes chapter progress through the existing lesson session.
+
 ## Install and run
 
 Requires Python 3.11 or newer.

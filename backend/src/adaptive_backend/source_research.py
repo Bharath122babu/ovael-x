@@ -108,7 +108,7 @@ class HybridKnowledgeEngine:
     ) -> EvidenceProbe:
         """Retrieve evidence and classify depth with **zero model calls**."""
         hits = self.retrieval.search(
-            query=query or concept_id,
+            query=query if document_ids and page_ranges else (query or concept_id),
             subject_id=subject_id,
             concept_ids=[] if course_id else ([concept_id] if concept_id else []),
             limit=8,
@@ -120,7 +120,7 @@ class HybridKnowledgeEngine:
         )
         if not hits:
             hits = self.retrieval.search(
-                query=query or concept_id,
+                query=query if document_ids and page_ranges else (query or concept_id),
                 subject_id=subject_id,
                 concept_ids=[],
                 limit=8,

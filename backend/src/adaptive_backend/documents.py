@@ -354,7 +354,11 @@ class DocumentService:
             text = path.read_text(encoding="utf-8", errors="replace")
             if len(text) > self.max_extracted_chars:
                 raise ValueError("Document exceeds configured extracted-text safety limit")
-            pages = [text]
+            # Explicit form feeds preserve chapter/page boundaries in pasted
+            # course text. Ordinary text without a form feed remains one page.
+            pages = text.split('\f')
+            if len(pages) > self.max_document_pages:
+                raise ValueError('Document exceeds configured page safety limit')
         elif ext == ".pdf":
             from pypdf import PdfReader
 
