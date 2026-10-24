@@ -7,7 +7,7 @@ from .decision import DecisionFrame
 from .harness.budget import SemanticBudget
 from .teaching_context import scoped_hits
 from .harness.providers import ModelGateway, ModelUnavailable
-from .rlm import HybridKnowledgeEngine
+from .source_research import HybridKnowledgeEngine
 from .subject_runtime import SubjectRuntimeFactory
 from .model_contracts import GradeVerdict
 
@@ -75,6 +75,7 @@ class SemanticCoprocessor:
             budget=budget,
             course_id=course_id,
             synthesize=False,
+            reserved_calls=min(2, max(1, frame.model_call_budget - 1)),
             document_ids=[a['document_id'] for a in frame.context.get('attachments', [])] or None,
             page_ranges={a['document_id']: (a['first_page'], a['last_page']) for a in frame.context.get('attachments', [])} or None,
         )

@@ -64,8 +64,10 @@ def practice(s, user='audit-user'):
 
 
 def test_seeded_practice_accepts_optional_modalities(app):
-    result = app.state.services.teaching.start(user_id='audit-user', request=LearningSessionStart(
-        subject_id='DSA', concept_id='binary_search', mode='practice'))
+    with TestClient(app) as client:
+        user, _ = register(client, 'modalities-user')
+        result = app.state.services.teaching.start(user_id=user, request=LearningSessionStart(
+            subject_id='DSA', concept_id='binary_search', mode='practice'))
     assert result['move']['required_modalities'] == []
     assert result['move']['generated_item_id']
 
@@ -446,10 +448,10 @@ def test_v7_upgrade_preserves_rows_and_creates_backup(app):
     _legacy_database(s)
     upgraded = Database(s.settings.db_path)
     upgraded.initialize()
-    assert upgraded.fetchone('PRAGMA user_version')[0] == 10
+    assert upgraded.fetchone('PRAGMA user_version')[0] == 11
     row = upgraded.fetchone('SELECT * FROM teaching_sessions WHERE teaching_session_id=?', (sid,))
     assert row['version'] == 0 and row['pending_turn_id'] is None
-    backups = list(s.settings.db_path.parent.glob(s.settings.db_path.name+'.pre-v10-*.bak'))
+    backups = list(s.settings.db_path.parent.glob(s.settings.db_path.name+'.pre-v11-*.bak'))
     assert len(backups) == 1
     with sqlite3.connect(backups[0]) as backup:
         assert backup.execute('PRAGMA user_version').fetchone()[0] == 7

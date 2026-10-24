@@ -174,7 +174,7 @@ class PostgresDatabase:
             version = conn.execute("SELECT MAX(version) AS version FROM schema_migrations").fetchone()["version"] or 0
             if version == 0 and conn.execute("SELECT to_regclass('users') AS existing").fetchone()['existing']:
                 raise ValueError('Unrecognized PostgreSQL schema; use the migration rehearsal')
-            if version > 10:
+            if version > 11:
                 raise ValueError("Database schema is newer than this backend")
             for script in (CORE_SCHEMA, OVAEL_SCHEMA, HARNESS_SCHEMA, PRODUCTION_SCHEMA):
                 statement = ""
@@ -189,7 +189,7 @@ class PostgresDatabase:
             conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_username_casefold ON users(lower(username))")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_search ON knowledge_chunks USING gin(to_tsvector('simple',content))")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_memory_search ON memory_revisions USING gin(to_tsvector('simple',search_text))")
-            conn.execute("INSERT INTO schema_migrations(version,applied_at) VALUES(10,CURRENT_TIMESTAMP::text) ON CONFLICT DO NOTHING")
+            conn.execute("INSERT INTO schema_migrations(version,applied_at) VALUES(11,CURRENT_TIMESTAMP::text) ON CONFLICT DO NOTHING")
 
     def execute(self, sql, params=()):
         with self.transaction() as conn:

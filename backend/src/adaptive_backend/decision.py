@@ -13,7 +13,7 @@ from .pedagogy import DynamicTeachingPolicy
 from .practice_controller import PracticeController
 from .proof_learning import ProofOfLearningService
 from .retrieval import RetrievalService
-from .rlm import HybridKnowledgeEngine
+from .source_research import HybridKnowledgeEngine
 
 
 SemanticRequirement = Literal[

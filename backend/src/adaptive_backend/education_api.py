@@ -5,16 +5,31 @@ import asyncio
 import json
 from io import BytesIO
 from time import time
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
-from fastapi.responses import StreamingResponse
+from fastapi.responses import PlainTextResponse, StreamingResponse
 
 from .api_v1 import principal
 from .learning_transactions import _access
 from .lesson_workflow import LessonControl, LessonPlan, control, install
 
 router = APIRouter(prefix='/v1/learning/sessions')
+
+
+@router.get('/{session_id}/memory')
+def chat_memory(session_id: str, request: Request, output: Literal['json', 'markdown'] = 'json'):
+    try:
+        from .rlm import context, markdown
+        s, user, row = _session(request, session_id)
+        value = context(s.db, user, row, enabled=s.settings.rlm_enabled)
+        if output == 'markdown':
+            return PlainTextResponse(markdown(value), media_type='text/markdown', headers={
+                'Content-Disposition': 'attachment; filename="session-memory.md"', 'Cache-Control': 'no-store'})
+        return {**value, 'markdown': markdown(value)}
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 class NoteAttachment(BaseModel):

@@ -123,6 +123,7 @@ class Settings:
     live_turn_timeout_seconds: int = 45
     background_timeout_seconds: int = 120
     harness_recipe_path: Path | None = None
+    harness_library_dir: Path | None = None
 
     def __post_init__(self) -> None:
         if self.database_url and not self.database_url.startswith(("postgresql://", "postgres://")):
@@ -185,6 +186,7 @@ class Settings:
         return cls(
             db_path=db,
             harness_recipe_path=Path(os.environ['OVAEL_HARNESS_RECIPE_PATH']) if os.getenv('OVAEL_HARNESS_RECIPE_PATH') else None,
+            harness_library_dir=Path(os.environ['OVAEL_HARNESS_LIBRARY_DIR']) if os.getenv('OVAEL_HARNESS_LIBRARY_DIR') else None,
             database_url=os.getenv("OVAEL_DATABASE_URL") or None,
             production=_bool("OVAEL_PRODUCTION", False),
             background_documents=_bool("OVAEL_BACKGROUND_DOCUMENTS", False),

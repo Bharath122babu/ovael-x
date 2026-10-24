@@ -887,13 +887,13 @@ class Database:
     def initialize(self) -> None:
         with self._lock, closing(self._connect()) as conn, conn:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
-            if version > 10:
+            if version > 11:
                 raise ValueError("Database schema is newer than this backend; use a compatible release")
             existing = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='teaching_sessions'").fetchone()
-            if existing and version < 10:
+            if existing and version < 11:
                 # SQLite's backup API includes committed WAL contents. Keep a
                 # distinct snapshot for each migration attempt, never overwrite.
-                backup_path = self.path.with_name(f"{self.path.name}.pre-v10-{uuid4().hex}.bak")
+                backup_path = self.path.with_name(f"{self.path.name}.pre-v11-{uuid4().hex}.bak")
                 with closing(sqlite3.connect(backup_path)) as backup:
                     conn.backup(backup)
             conn.execute("BEGIN IMMEDIATE")
@@ -981,7 +981,7 @@ class Database:
                 if "fts5" not in str(exc).lower() and "no such module" not in str(exc).lower():
                     raise
                 self.fts_available = False
-            conn.execute("PRAGMA user_version = 10")
+            conn.execute("PRAGMA user_version = 11")
 
     @staticmethod
     def _execute_schema(conn: sqlite3.Connection, script: str, *, skip_pragmas: bool = False) -> None:

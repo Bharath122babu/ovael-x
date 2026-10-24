@@ -9,6 +9,8 @@ from .config import Settings
 from .database import Database
 from .learning import LearnerEngine
 from .memory import MemoryService
+from .evidence_math import finite, independence_weight, parameters, probability, quality_weight, target_location
+from . import irt_posterior
 from .schemas import (
     AdaptiveDecision,
     AdaptiveState,
@@ -36,9 +38,9 @@ class AdaptivePolicy:
     max_difficulty_step: float = 0.08
     prior_theta: float = 0.0
     prior_variance: float = 1.50**2
-    grid_min: float = -4.0
-    grid_max: float = 4.0
-    grid_points: int = 161
+    grid_min: float = -8.0
+    grid_max: float = 8.0
+    grid_points: int = 321
 
     @classmethod
     def from_settings(cls, settings: Settings) -> "AdaptivePolicy":
@@ -104,7 +106,11 @@ class AdaptiveEngine:
         )
         if not row:
             return self._default_state(user_id, subject_id, concept_id)
+        posterior = self.db.fetchone('SELECT model_version,log_weights_json FROM adaptive_posteriors WHERE user_id=? AND subject_id=? AND concept_id=?',
+            (user_id, subject_id, concept_id))
         return AdaptiveState(
+            posterior_log_weights=self.db.loads(posterior['log_weights_json'], []) if posterior else None,
+            posterior_model_version=posterior['model_version'] if posterior else None,
             user_id=row["user_id"], subject_id=row["subject_id"], concept_id=row["concept_id"],
             theta=float(row["theta"]), variance=float(row["variance"]),
             target_difficulty=float(row["target_difficulty"]),
@@ -128,25 +134,25 @@ class AdaptiveEngine:
 
         behavior = self._behavior_from_event(event)
         weight = self._evidence_weight(event, behavior)
+        if self.memory.personalization_enabled(event.user_id):
+            weight *= independence_weight(self.db, event, event.primary_concept_id)
         if weight <= 1e-6:
             return previous
 
         difficulty = self._event_difficulty(event)
         discrimination = self._event_discrimination(event)
         guessing = self._event_guessing(event)
-        theta, variance = self._eap_update(
-            mean=previous.theta,
-            variance=previous.variance,
-            item_difficulty=difficulty,
-            discrimination=discrimination,
-            pseudo_guessing=guessing,
-            score=score,
-            weight=weight,
-        )
+        logs = irt_posterior.observe(self._grid(), self._prior_logs(event, previous),
+            b=self._difficulty_to_b(difficulty), a=discrimination, c=guessing, score=score, weight=weight)
+        theta, variance = irt_posterior.moments(self._grid(), logs)
 
         observations = previous.observations + 1
         stage_position = observations % self.policy.micro_stage_size
-        unconstrained_target = self._target_difficulty_from_theta(theta)
+        try:
+            unconstrained_target = self._target_difficulty_from_theta(theta, discrimination, guessing)
+        except ValueError:
+            # A target at/below chance is unreachable for this item format.
+            unconstrained_target = previous.target_difficulty
 
         # During a micro-stage, allow only fine movement. At a stage boundary the
         # same capped update may cross into a neighboring band. This prevents the
@@ -167,6 +173,8 @@ class AdaptiveEngine:
         band = self._band(target)
 
         new_state = AdaptiveState(
+            posterior_log_weights=logs,
+            posterior_model_version=self._model_version(),
             user_id=event.user_id,
             subject_id=event.subject_id,
             concept_id=event.primary_concept_id,
@@ -179,7 +187,8 @@ class AdaptiveEngine:
             behavior_profile=self._behavior_profile(score, behavior),
         )
         if persist and self.memory.personalization_enabled(event.user_id):
-            self._persist_state(new_state)
+            with self.db.transaction():
+                self._persist_state(new_state)
         return new_state
 
     def rebuild_user_state(self, user_id: str, concept_ids: set[str] | None = None) -> None:
@@ -318,6 +327,39 @@ class AdaptiveEngine:
     # ------------------------------------------------------------------
     # Bayesian ability update
     # ------------------------------------------------------------------
+    def _model_version(self):
+        p = self.policy
+        return f'independent-3pl-grid-v1:{p.grid_min}:{p.grid_max}:{p.grid_points}:{p.prior_theta}:{p.prior_variance}'
+
+    def _prior_logs(self, event, previous):
+        if previous.posterior_model_version == self._model_version() and previous.posterior_log_weights is not None:
+            if len(previous.posterior_log_weights) != len(self._grid()):
+                raise ValueError('IRT posterior grid changed unexpectedly')
+            return irt_posterior.normalize(previous.posterior_log_weights)
+        logs = irt_posterior.prior(self._grid(), self.policy.prior_theta, self.policy.prior_variance)
+        if not self.memory.personalization_enabled(event.user_id):
+            return logs
+        # Bootstrap a v10 scalar state from retained observations, never from a
+        # Gaussian approximation of its compressed mean and variance.
+        stamp = event.timestamp.isoformat()
+        rows = self.db.fetchall('''SELECT * FROM learning_events WHERE user_id=? AND subject_id=?
+            AND primary_concept_id=? AND event_id<>? AND (timestamp<? OR (timestamp=? AND event_id<?))
+            ORDER BY timestamp,event_id''',
+            (event.user_id, event.subject_id, event.primary_concept_id, event.event_id, stamp, stamp, event.event_id))
+        for row in rows:
+            prior = EvidenceEvent(event_id=row['event_id'], session_id=row['session_id'], user_id=row['user_id'],
+                subject_id=row['subject_id'], concept_ids=self.db.loads(row['concept_ids_json'], []),
+                primary_concept_id=row['primary_concept_id'], timestamp=row['timestamp'],
+                activity_type=row['activity_type'], correct=None if row['correct'] is None else bool(row['correct']),
+                score=row['score'], evidence_strength=row['evidence_strength'], metadata=self.db.loads(row['metadata_json'], {}))
+            score = self._event_score(prior)
+            weight = quality_weight(prior, prior.evidence_strength) * independence_weight(self.db, prior, prior.primary_concept_id)
+            if score is None or weight <= 1e-6:
+                continue
+            logs = irt_posterior.observe(self._grid(), logs, b=self._difficulty_to_b(self._event_difficulty(prior)),
+                a=self._event_discrimination(prior), c=self._event_guessing(prior), score=score, weight=weight)
+        return logs
+
     def _eap_update(
         self,
         *,
@@ -329,36 +371,16 @@ class AdaptiveEngine:
         score: float,
         weight: float,
     ) -> tuple[float, float]:
-        variance = max(variance, 0.05**2)
-        sd = math.sqrt(variance)
-        grid = self._grid()
-        b = self._difficulty_to_b(item_difficulty)
-        a = max(0.25, min(3.0, discrimination))
-        c = max(0.0, min(0.35, pseudo_guessing))
-        y = max(0.0, min(1.0, score))
-        w = max(1e-6, min(1.0, weight))
-
-        log_weights: list[float] = []
-        for theta in grid:
-            z = (theta - mean) / sd
-            log_prior = -0.5 * z * z - math.log(sd)
-            p_star = self._logistic(1.702 * a * (theta - b))
-            p = c + (1.0 - c) * p_star
-            p = max(1e-9, min(1.0 - 1e-9, p))
-            # Fractional-Bernoulli likelihood allows partial-credit evidence while
-            # keeping a conventional binary IRT response model underneath.
-            log_like = w * (y * math.log(p) + (1.0 - y) * math.log(1.0 - p))
-            log_weights.append(log_prior + log_like)
-
-        peak = max(log_weights)
-        weights = [math.exp(v - peak) for v in log_weights]
-        total = sum(weights)
-        if total <= 0 or not math.isfinite(total):
+        # Compatibility for one observation from an explicitly supplied Gaussian
+        # prior. Stateful updates retain the full grid through _prior_logs.
+        if not 0 <= finite(weight, 'IRT evidence weight') <= 1:
+            raise ValueError('IRT evidence weight must be in [0,1]')
+        if weight <= 1e-6:
             return mean, variance
-        posterior = [v / total for v in weights]
-        new_mean = sum(t * p for t, p in zip(grid, posterior, strict=True))
-        new_var = sum(((t - new_mean) ** 2) * p for t, p in zip(grid, posterior, strict=True))
-        return float(new_mean), float(max(new_var, 0.05**2))
+        logs = irt_posterior.prior(self._grid(), mean, variance)
+        logs = irt_posterior.observe(self._grid(), logs, b=self._difficulty_to_b(item_difficulty),
+            a=discrimination, c=pseudo_guessing, score=score, weight=weight)
+        return irt_posterior.moments(self._grid(), logs)
 
     def _grid(self) -> list[float]:
         n = self.policy.grid_points
@@ -382,11 +404,8 @@ class AdaptiveEngine:
     def _b_to_difficulty(b: float) -> float:
         return max(0.0, min(1.0, b / 6.0 + 0.5))
 
-    def _target_difficulty_from_theta(self, theta: float) -> float:
-        p = max(1e-4, min(1.0 - 1e-4, self.policy.target_success))
-        # For 1PL, P(correct)=sigmoid(theta-b). Solve for b at desired p.
-        logit = math.log(p / (1.0 - p))
-        return self._b_to_difficulty(theta - logit / 1.702)
+    def _target_difficulty_from_theta(self, theta: float, discrimination=1., guessing=0.) -> float:
+        return self._b_to_difficulty(target_location(theta, self.policy.target_success, discrimination, guessing))
 
     @staticmethod
     def _bounded_move(previous: float, desired: float, max_step: float) -> float:
@@ -442,28 +461,22 @@ class AdaptiveEngine:
         if question is None:
             return None
         b = self._difficulty_to_b(question.difficulty)
-        a = self._question_discrimination(question)
-        c = self._question_guessing(question)
-        p_star = self._logistic(1.702 * a * (theta - b))
-        return c + (1.0 - c) * p_star
+        try:
+            return probability(theta, b, self._question_discrimination(question), self._question_guessing(question))
+        except (ValueError, TypeError):
+            return None
 
     @staticmethod
     def _question_discrimination(question: QuestionRecord) -> float:
         irt = question.metadata.get("irt") if isinstance(question.metadata.get("irt"), dict) else {}
         raw = question.metadata.get("irt_discrimination", irt.get("a", question.metadata.get("a", 1.0)))
-        try:
-            return max(0.25, min(3.0, float(raw)))
-        except (TypeError, ValueError):
-            return 1.0
+        return parameters(raw, 0.)[0]
 
     @staticmethod
     def _question_guessing(question: QuestionRecord) -> float:
         irt = question.metadata.get("irt") if isinstance(question.metadata.get("irt"), dict) else {}
         raw = question.metadata.get("irt_pseudo_guessing", irt.get("c", question.metadata.get("c", 0.0)))
-        try:
-            return max(0.0, min(0.35, float(raw)))
-        except (TypeError, ValueError):
-            return 0.0
+        return parameters(1., raw)[1]
 
     def _fisher_information(self, theta: float, question: QuestionRecord) -> float:
         p = self._expected_success(theta, question)
@@ -491,29 +504,20 @@ class AdaptiveEngine:
 
     @staticmethod
     def _event_difficulty(event: EvidenceEvent) -> float:
-        try:
-            raw = event.metadata.get("question_difficulty", event.metadata.get("difficulty", 0.5))
-            return max(0.0, min(1.0, float(raw)))
-        except (TypeError, ValueError):
-            return 0.5
+        value = finite(event.metadata.get("question_difficulty", event.metadata.get("difficulty", 0.5)), 'IRT difficulty')
+        if not 0 <= value <= 1:
+            raise ValueError('IRT difficulty must be in [0,1]')
+        return value
 
     @staticmethod
     def _event_discrimination(event: EvidenceEvent) -> float:
-        try:
-            irt = event.metadata.get("irt") if isinstance(event.metadata.get("irt"), dict) else {}
-            raw = event.metadata.get("irt_discrimination", irt.get("a", 1.0))
-            return max(0.25, min(3.0, float(raw)))
-        except (TypeError, ValueError):
-            return 1.0
+        irt = event.metadata.get("irt") if isinstance(event.metadata.get("irt"), dict) else {}
+        return parameters(event.metadata.get("irt_discrimination", irt.get("a", 1.0)), 0.)[0]
 
     @staticmethod
     def _event_guessing(event: EvidenceEvent) -> float:
-        try:
-            irt = event.metadata.get("irt") if isinstance(event.metadata.get("irt"), dict) else {}
-            raw = event.metadata.get("irt_pseudo_guessing", irt.get("c", 0.0))
-            return max(0.0, min(0.35, float(raw)))
-        except (TypeError, ValueError):
-            return 0.0
+        irt = event.metadata.get("irt") if isinstance(event.metadata.get("irt"), dict) else {}
+        return parameters(1., event.metadata.get("irt_pseudo_guessing", irt.get("c", 0.0)))[1]
 
     @staticmethod
     def _behavior_from_event(event: EvidenceEvent) -> ResponseBehavior:
@@ -529,19 +533,7 @@ class AdaptiveEngine:
 
     @staticmethod
     def _evidence_weight(event: EvidenceEvent, behavior: ResponseBehavior) -> float:
-        weight = max(0.0, min(1.0, event.evidence_strength))
-        if weight <= 0.0:
-            return 0.0
-        if behavior.hint_count > 0:
-            weight /= 1.0 + 0.35 * behavior.hint_count
-        if behavior.attempt_count > 1:
-            weight /= 1.0 + 0.15 * (behavior.attempt_count - 1)
-        if behavior.evaluator_confidence is not None:
-            weight *= max(0.1, min(1.0, behavior.evaluator_confidence))
-        # Response time does not reduce mastery/ability evidence. Speed is noisy
-        # across disability, language, device and context; it is used only to
-        # shape pedagogy in _behavior_profile.
-        return max(0.0, min(1.0, weight))
+        return quality_weight(event, event.evidence_strength)
 
     @staticmethod
     def _behavior_profile(score: float, behavior: ResponseBehavior) -> str:
@@ -646,6 +638,7 @@ class AdaptiveEngine:
                 now,
             ),
         )
+        irt_posterior.persist(self.db, state, now)
 
     @staticmethod
     def _band(difficulty: float) -> str:

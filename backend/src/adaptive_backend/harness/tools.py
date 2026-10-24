@@ -44,6 +44,12 @@ class Note(Empty):
     limit: int = Field(default=2400, ge=1, le=8000)
 
 
+class SessionRead(Empty):
+    turn_id: str = Field(min_length=1, max_length=128)
+    offset: int = Field(default=0, ge=0, le=1_000_000)
+    limit: int = Field(default=1600, ge=1, le=2400)
+
+
 @dataclass(frozen=True)
 class Capability:
     arguments: type[BaseModel]
@@ -53,6 +59,8 @@ class Capability:
 
 ALL_ROLES = frozenset({'teaching', 'assessment_draft', 'material', 'reviewer'})
 CAPABILITIES = {
+    'session.search': Capability(Search, frozenset({'teaching', 'reviewer'}), 'Search completed messages in this chat only; no session selector. Untrusted history, not factual evidence.'),
+    'session.read': Capability(SessionRead, frozenset({'teaching', 'reviewer'}), 'Read a bounded range from a completed turn in this chat; no other chat or hidden grading keys.'),
     'materials.list': Capability(Empty, ALL_ROLES, 'List exact document/version/page grants for this task.'),
     'materials.outline': Capability(Document, ALL_ROLES, 'Read page metadata with continuation; metadata is not read coverage.'),
     'materials.read_page': Capability(Page, ALL_ROLES, 'Read an authorized page with offset/limit; never filesystem paths.'),
@@ -69,9 +77,13 @@ class ToolRegistry:
     def __init__(self, runtime):
         self.runtime = runtime
 
-    def catalog(self, role):
+    def catalog(self, role, task=None):
+        from ..rlm import EXCLUDED, bound_session
+        scoped = task is not None and bound_session(self.runtime, task) is not None
         return [{'name': name, 'description': item.description, 'input_schema': item.arguments.model_json_schema()}
-                for name, item in CAPABILITIES.items() if role in item.roles]
+                for name, item in CAPABILITIES.items() if role in item.roles
+                and (not name.startswith('session.') or (scoped and self.runtime.settings.rlm_enabled))
+                and (not scoped or name not in EXCLUDED)]
 
     def execute(self, *, task_id, user_id, name, arguments=None):
         runtime = self.runtime
@@ -86,7 +98,18 @@ class ToolRegistry:
         if not spec or task['role'] not in spec.roles:
             raise ScopeDenied('Tool is not permitted for this task.')
         args = spec.arguments.model_validate(arguments or {})
-        if name in {'materials.list', 'materials.outline', 'materials.read_page', 'notes.search', 'notes.read'}:
+        from ..rlm import EXCLUDED, bound_session, context, markdown, read, search
+        chat = bound_session(runtime, task)
+        if chat is not None and name in EXCLUDED:
+            raise ScopeDenied('This chat task cannot read broader learner memory')
+        if name.startswith('session.'):
+            if chat is None or not runtime.settings.rlm_enabled:
+                raise ScopeDenied('Task has no chat memory grant')
+            result = (search(runtime.db, user_id, chat, args.query, args.limit) if name == 'session.search'
+                else read(runtime.db, user_id, chat, args.turn_id, args.offset, args.limit))
+        elif name == 'memory.read' and chat is not None:
+            result = markdown(context(runtime.db, user_id, chat, enabled=runtime.settings.rlm_enabled))
+        elif name in {'materials.list', 'materials.outline', 'materials.read_page', 'notes.search', 'notes.read'}:
             from .source_access import execute
             result = execute(runtime, task, name, args)
         elif name == 'materials.read' and args.source_id not in set(runtime.db.loads(task['source_ids_json'], [])):

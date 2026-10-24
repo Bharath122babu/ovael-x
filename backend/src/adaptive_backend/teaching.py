@@ -96,6 +96,7 @@ class LearningTurnInput(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     response: str = Field(default="", max_length=200_000)
     reasoning: str = Field(default='', max_length=4000)
+    feedback: Literal['simpler', 'more_detail', 'worked_example', 'shorter', 'different_approach', 'helpful'] | None = None
     selected_option: int | None = Field(default=None, ge=0, le=20)
     numeric_value: float | None = None
     code: str | None = Field(default=None, max_length=200_000)
@@ -694,7 +695,20 @@ class TeachingService:
         context['course_policy'] = course_policy(self.db, course_id)
         from .lesson_workflow import capsule
         context['session_capsule'] = capsule(session_state, session_goal)
+        if self.memory_mode != 'server' or not self.memory.personalization_enabled(content_user_id):
+            context['session_capsule']['learner_clarifications_untrusted'] = []
+        if teaching_session_id:
+            from .rlm import context as memory_context, session
+            memory_row = session(self.db, content_user_id, teaching_session_id, subject=subject_id, course=course_id)
+            context['session_id'] = teaching_session_id
+            context['session_memory'] = memory_context(self.db, content_user_id, memory_row, query,
+                enabled=self.models.settings.rlm_enabled)
         frame = frame.model_copy(update={'context': context})
+        if teaching_session_id and frame.semantic_requirement == 'deep_research':
+            # Chat RLM inspects this conversation. Source RAG remains separate;
+            # automatic system-wide research must not consume its read budget.
+            frame = frame.model_copy(update={'semantic_requirement': 'explanation', 'source_mode': 'rag',
+                'model_call_budget': 3 if self.decision.tool_teaching else 2 if self.decision.review_teaching else 1})
         if session_state.get('interaction') == 'chat' and learner_intent not in {'answer', 'practice'}:
             frame = frame.model_copy(update={'action': 'explain', 'semantic_requirement': 'explanation', 'model_call_budget': 3 if self.decision.tool_teaching else 2 if self.decision.review_teaching else 1})
         move = self._generate_move(
@@ -731,7 +745,8 @@ class TeachingService:
             presentation=plan.context.get('presentation', {}), evidence_dimension=plan.evidence_dimension,
             learner_state={'diagnosis': plan.diagnosis, 'adaptive': plan.adaptive, 'proof': plan.proof_learning},
             course_policy=plan.context.get('course_policy', {}),
-            session_capsule=plan.context.get('session_capsule', {})).model_dump()
+            session_capsule=plan.context.get('session_capsule', {}),
+            session_id=plan.context.get('session_id'), session_memory=plan.context.get('session_memory', {})).model_dump()
 
     def _run_specialist(self, *, role: str, user_id: str, subject_id: str,
                         course_id: str | None, plan: DecisionFrame, concept_name: str,
@@ -789,7 +804,11 @@ class TeachingService:
             if course:
                 plan = plan.model_copy(update={"context": {**plan.context, "course_brief": str(course["description"] or "")[:4000]}})
         markdown = getattr(self, 'markdown', None)
-        if markdown is not None:
+        if plan.context.get('session_id'):
+            from .rlm import markdown as session_markdown
+            plan = plan.model_copy(update={'context': {**plan.context,
+                'memory_markdown': session_markdown(plan.context['session_memory'])}})
+        elif markdown is not None:
             try:
                 capsule = markdown.capsule(user_id=user_id,subject_id=subject_id,course_id=course_id)
             except ValueError:

@@ -198,6 +198,8 @@ class MemoryService:
                          adaptive_state.difficulty_band,adaptive_state.observations,adaptive_state.micro_stage_position,
                          adaptive_state.behavior_profile,now),
                     )
+                    from .irt_posterior import persist
+                    persist(conn, adaptive_state, now)
 
                 if self.markdown is not None:
                     self.markdown.schedule(user_id=event.user_id,subject_id=event.subject_id,event_id=event.event_id)

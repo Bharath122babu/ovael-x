@@ -165,6 +165,8 @@ class ResponseBehavior(StrictModel):
 
 
 class AdaptiveState(StrictModel):
+    posterior_log_weights: list[float] | None = Field(default=None, exclude=True)
+    posterior_model_version: str | None = Field(default=None, exclude=True)
     user_id: str
     subject_id: str
     concept_id: str

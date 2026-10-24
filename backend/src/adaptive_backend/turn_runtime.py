@@ -28,6 +28,9 @@ class SessionLocks:
 
 def request_hash(db, turn, submission):
     payload = turn.model_dump(mode="json")
+    # Preserve pre-feedback fingerprints for ordinary retries after upgrading.
+    if payload.get('feedback') is None:
+        payload.pop('feedback', None)
     # Legacy fields and the equivalent explicit modality submission should
     # produce the same fingerprint. Grading uses this normalized submission.
     payload["submission"] = submission.model_dump(mode="json")

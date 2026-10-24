@@ -153,6 +153,8 @@ def _run_turn(s, *, user_id, session_id, turn, idempotency_key, committed_reques
                 from .lesson_workflow import observe, update_capsule
                 observe(state, evidence)
                 update_capsule(state, turn, persist=enabled and s.memory_mode == 'server')
+                from .rlm import update as update_session_memory
+                update_session_memory(state, turn, evidence, persist=enabled and s.memory_mode == 'server')
                 payload = ({"redacted": True, "sha256": digest, "response_present": True}
                            if s.memory_mode == "local_first" or not enabled else turn.model_dump(mode="json"))
                 evidence["inference"] = budget.snapshot()

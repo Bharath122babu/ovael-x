@@ -35,6 +35,8 @@ class TeachingContext(BaseModel):
     course_policy: dict = Field(default_factory=dict)
     learner_state: dict = Field(default_factory=dict)
     session_capsule: dict = Field(default_factory=dict)
+    session_id: str | None = Field(default=None, max_length=128)
+    session_memory: dict = Field(default_factory=dict)
 
 
 def course_policy(db, course_id):
@@ -106,7 +108,7 @@ def validate_sources(services, user_id, course_id, manifest):
         return
     suffix = ' FOR SHARE' if services.db.dialect == 'postgresql' else ''
     validate_read_receipts(services.db, user_id, course_id,
-        [item for item in manifest if item.get('kind') in {'page', 'note'}], getattr(services, 'markdown', None))
+        [item for item in manifest if item.get('kind') in {'page', 'note', 'session_turn'}], getattr(services, 'markdown', None))
     manifest = [item for item in manifest if 'chunk_id' in item]
     ids = [item['chunk_id'] for item in manifest]
     if not ids:
@@ -123,7 +125,15 @@ def validate_read_receipts(db, user_id, course_id, receipts, memory):
     import hashlib
     suffix = ' FOR SHARE' if db.dialect == 'postgresql' else ''
     for item in receipts:
-        if item['kind'] == 'note':
+        if item['kind'] == 'session_turn':
+            from .rlm import read, session
+            db.fetchone('SELECT turn_id FROM teaching_turns WHERE turn_id=?'+suffix, (item['turn_id'],))
+            chat = session(db, user_id, item['session_id'])
+            if (chat['course_id'] or '') != (course_id or ''):
+                raise ValueError('Chat memory scope changed')
+            if read(db, user_id, chat, item['turn_id'], 0, 1)['sha256'] != item['sha256']:
+                raise ValueError('Chat memory changed during generation')
+        elif item['kind'] == 'note':
             db.fetchone('SELECT revision FROM memory_documents WHERE document_id=?'+suffix, (item['document_id'],))
             if memory is None:
                 raise ValueError('Private note access unavailable')

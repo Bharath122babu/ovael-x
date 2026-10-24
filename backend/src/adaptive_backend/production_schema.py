@@ -1,6 +1,17 @@
 """Additive, dialect-neutral schema for durable work and readable memory."""
 
 PRODUCTION_SCHEMA = """
+CREATE TABLE IF NOT EXISTS adaptive_posteriors (
+    user_id TEXT NOT NULL,
+    subject_id TEXT NOT NULL,
+    concept_id TEXT NOT NULL,
+    model_version TEXT NOT NULL,
+    log_weights_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY(user_id,subject_id,concept_id),
+    FOREIGN KEY(user_id,subject_id,concept_id)
+        REFERENCES adaptive_state(user_id,subject_id,concept_id) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS mcp_connection_leases (
     lease_id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,

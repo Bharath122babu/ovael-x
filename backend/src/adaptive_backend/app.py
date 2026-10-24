@@ -47,7 +47,7 @@ from .harness.providers import ModelGateway
 from .ocr import OCRService
 from .io_runtime import ModalityRuntime
 from .retrieval import RetrievalService
-from .rlm import HybridKnowledgeEngine
+from .source_research import HybridKnowledgeEngine
 from .schemas import (
     AdaptiveDecision, AdaptiveNextRequest, AdaptiveState, CodeAnalysisRequest,
     CodeAnalysisResult, EvidenceEvent, HealthResponse, KnowledgeChunkIn, KnowledgeHit,

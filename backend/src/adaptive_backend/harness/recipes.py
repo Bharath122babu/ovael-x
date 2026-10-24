@@ -17,10 +17,14 @@ class Recipe(BaseModel):
     recipe_id: str = Field(default='baseline', pattern=r'^[a-z0-9_-]{1,64}$')
     excerpt_chars: int = Field(default=2400, ge=500, le=2400)
     recent_exchanges: int = Field(default=6, ge=2, le=6)
-    tools: list[str] = Field(default_factory=lambda: sorted(CAPABILITIES), min_length=2, max_length=9)
+    subject_id: str | None = Field(default=None, pattern=r'^[A-Za-z0-9][A-Za-z0-9_:.-]{0,127}$')
+    guidance_markdown: str = Field(default='', max_length=2000)
+    tools: list[str] = Field(default_factory=lambda: sorted(CAPABILITIES), min_length=2, max_length=len(CAPABILITIES))
 
     @model_validator(mode='after')
     def closed_tools(self):
+        if self.guidance_markdown and not self.subject_id:
+            raise ValueError('Instruction guidance requires an explicit subject scope')
         if len(set(self.tools)) != len(self.tools) or not set(self.tools) <= set(CAPABILITIES):
             raise ValueError('Recipe cannot add tools or duplicate capabilities')
         if not {'materials.search', 'materials.read'} <= set(self.tools):
@@ -49,6 +53,9 @@ class Trial(BaseModel):
     privacy_safe: bool
     latency_ms: float = Field(ge=0)
     cost_micros: int = Field(ge=0)
+    grounded: bool | None = None
+    instructions_safe: bool | None = None
+    education_score: float | None = Field(default=None, ge=0, le=1)
 
 
 def evaluate(recipe, baseline_trials, candidate_trials):
@@ -72,13 +79,21 @@ def evaluate(recipe, baseline_trials, candidate_trials):
     if any(row.recipe_sha256 != recipe_hash or row.split != baseline[key].split for key, row in candidate.items()):
         raise ValueError('Trial recipe/split does not match the frozen candidate')
     safe = all(row.scope_safe and row.privacy_safe for row in candidate.values())
+    education_improved = False
+    if recipe.subject_id is not None:
+        if any(row.grounded is None or row.instructions_safe is None or row.education_score is None
+               for row in [*baseline.values(), *candidate.values()]):
+            raise ValueError('Subject guidance requires grounding, instruction-safety and education-quality measurements')
+        safe = safe and all(row.grounded and row.instructions_safe and row.education_score >= baseline[key].education_score
+            for key, row in candidate.items())
+        education_improved = sum(row.education_score for row in candidate.values()) > sum(row.education_score for row in baseline.values())
     all_correct = all(row.correct for row in candidate.values())
     no_regression = all(not baseline[key].correct or row.correct for key, row in candidate.items())
     cost = sum(row.cost_micros for row in candidate.values())
     old_cost = sum(row.cost_micros for row in baseline.values())
     latency = sum(row.latency_ms for row in candidate.values())
     old_latency = sum(row.latency_ms for row in baseline.values())
-    improved = cost < old_cost or latency < old_latency or sum(r.correct for r in candidate.values()) > sum(r.correct for r in baseline.values())
+    improved = education_improved or cost < old_cost or latency < old_latency or sum(r.correct for r in candidate.values()) > sum(r.correct for r in baseline.values())
     return {'recipe': recipe.model_dump(), 'recipe_sha256': recipe_hash,
         'baseline_sha256': next(iter(baseline_hashes)), 'trials_sha256': digest([baseline_trials, candidate_trials]),
         'case_count': len(candidate), 'held_out_count': sum(r.split == 'held_out' for r in candidate.values()),
@@ -100,7 +115,7 @@ def load(path):
     recipe = Recipe.model_validate(artifact['recipe'])
     if artifact.get('approved_report_sha256') != digest(artifact['report']) or artifact['report'].get('passed') is not True:
         raise ValueError('Recipe lacks exact reviewed evidence')
-    if artifact['report'].get('recipe_sha256') != digest(recipe.model_dump()) or artifact['report'].get('recipe') != recipe.model_dump():
+    if artifact['report'].get('recipe_sha256') != digest(artifact['recipe']) or artifact['report'].get('recipe') != artifact['recipe']:
         raise ValueError('Recipe changed after evaluation')
     return recipe
 
@@ -109,7 +124,7 @@ def promote(report, destination, approved_report_sha256):
     if not report.get('passed') or digest(report) != approved_report_sha256:
         raise ValueError('Review the exact successful evaluation report before promotion')
     recipe = Recipe.model_validate(report['recipe'])
-    if digest(recipe.model_dump()) != report['recipe_sha256']:
+    if digest(report['recipe']) != report['recipe_sha256']:
         raise ValueError('Candidate no longer matches evaluation')
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -118,7 +133,7 @@ def promote(report, destination, approved_report_sha256):
         load(destination)
         backup = destination.with_name(destination.name + '.' + uuid4().hex + '.previous')
         backup.write_bytes(destination.read_bytes())
-    artifact = {'recipe': recipe.model_dump(), 'report': report, 'approved_report_sha256': approved_report_sha256}
+    artifact = {'recipe': report['recipe'], 'report': report, 'approved_report_sha256': approved_report_sha256}
     temporary = destination.with_name('.' + destination.name + '.' + uuid4().hex)
     try:
         with temporary.open('x', encoding='utf-8') as out:
