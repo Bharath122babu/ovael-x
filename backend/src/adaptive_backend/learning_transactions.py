@@ -45,6 +45,21 @@ def _access(s, user_id, row, *, validate_attachments=True):
         raise ValueError("Course access has been revoked")
 
 
+def _active_run(s, *, lock=False, recoverable=False):
+    from .harness.budget import ACTIVE_ROOT
+    active = ACTIVE_ROOT.get()
+    if active is None:
+        return
+    suffix = ' FOR SHARE' if lock and s.db.dialect == 'postgresql' else ''
+    row = s.db.fetchone('SELECT cancelled,deadline FROM inference_roots WHERE root_id=?'+suffix, (active[1],))
+    from time import time
+    # Privacy revocation cancels provider spending but leaves committed evidence
+    # pending for a safe, provider-free retry. Explicit run cancellation clears
+    # that pending turn and marks it cancelled, so it cannot use this path.
+    if not row or (row['cancelled'] and not recoverable) or row['deadline'] <= time():
+        raise ValueError('Teaching run was cancelled or expired; use a new run key')
+
+
 @contextmanager
 def _delivery_transaction(s, move):
     try:
@@ -71,6 +86,8 @@ def _run_turn(s, *, user_id, session_id, turn, idempotency_key, committed_reques
         if prior and prior["status"] == "completed":
             return replay(s.db, prior, row)
         _access(s, user_id, row)
+        recoverable = bool(prior and prior['status'] == 'evidence_committed' and row['pending_turn_id'] == prior['turn_id'])
+        _active_run(s, recoverable=recoverable)
         if row["pending_turn_id"] and (not prior or row["pending_turn_id"] != prior["turn_id"]):
             raise ValueError("Retry the pending turn with its original idempotency key first")
         budget = managed_budget or SemanticBudget(3, decision_id=f"turn:{session_id}:{idempotency_key}")
@@ -94,6 +111,7 @@ def _run_turn(s, *, user_id, session_id, turn, idempotency_key, committed_reques
             if prior and prior["status"] == "completed":
                 return replay(s.db, prior, row)
             _access(s, user_id, row)
+            _active_run(s, lock=True, recoverable=recoverable)
             if row["pending_turn_id"] and (not prior or row["pending_turn_id"] != prior["turn_id"]):
                 raise ValueError("Another turn is pending; retry it first")
             state = s.db.loads(row["state_json"], {})
@@ -132,6 +150,9 @@ def _run_turn(s, *, user_id, session_id, turn, idempotency_key, committed_reques
                                 "evaluator_confidence": 0.0, "non_assessment_turn": True}
                 _record_policy(s, user_id, learner_id, row, state, current, turn, evidence, enabled)
                 s._update_goal_stack_after_evidence(state, evidence, root_concept_id=row["concept_id"])
+                from .lesson_workflow import observe, update_capsule
+                observe(state, evidence)
+                update_capsule(state, turn, persist=enabled and s.memory_mode == 'server')
                 payload = ({"redacted": True, "sha256": digest, "response_present": True}
                            if s.memory_mode == "local_first" or not enabled else turn.model_dump(mode="json"))
                 evidence["inference"] = budget.snapshot()
@@ -149,12 +170,15 @@ def _run_turn(s, *, user_id, session_id, turn, idempotency_key, committed_reques
         # Persisted evidence is recoverable if generation or final delivery fails.
         # Resumed requests share the original durable provider budget.
         concept = s._active_goal_concept(state, fallback=str(current.get("target_concept_id") or row["concept_id"]))
+        context_history = list(turn.conversation_context)
+        if turn.reasoning:
+            context_history = [*context_history, {'who':'learner', 'text':'Reasoning (untrusted): '+turn.reasoning[:1100]}][-6:]
         move, plan = s._next_move(
             learner_user_id=learner_id, content_user_id=user_id, subject_id=row["subject_id"],
             concept_id=concept, mode=row["mode"], query=turn.response or concept,
             course_id=row["course_id"], teaching_session_id=session_id,
             learner_intent=turn.learner_intent, budget=budget,
-            conversation_context=turn.conversation_context,
+            conversation_context=context_history,
         )
         evidence["inference"] = budget.snapshot()
         state["turn_count"] = int(state.get("turn_count", 0)) + 1
@@ -173,10 +197,11 @@ def _run_turn(s, *, user_id, session_id, turn, idempotency_key, committed_reques
                     s.db.execute("DELETE FROM generated_items WHERE generated_item_id=?", (move.generated_item_id,))
                 return replay(s.db, prior, latest)
             _access(s, user_id, latest)
-            from .teaching_context import validate_sources
-            validate_sources(s, user_id, row['course_id'], move.source_manifest)
             if latest["version"] != version or latest["pending_turn_id"] != turn_id:
                 raise ValueError("Session changed while rendering; retry the same turn")
+            _active_run(s, lock=True, recoverable=recoverable)
+            from .teaching_context import validate_sources
+            validate_sources(s, user_id, row['course_id'], move.source_manifest)
             enabled = _privacy(s, user_id, state)
             state_delta = s._state_delta_for_client(learner_id, row["subject_id"], enabled)
             state["state_delta"] = state_delta
@@ -185,6 +210,7 @@ def _run_turn(s, *, user_id, session_id, turn, idempotency_key, committed_reques
                 "evidence": evidence, "gap_update": evidence.get("gap_update"),
                 "move": move.model_dump(mode="json"), "state_delta": state_delta,
                 "decision_summary": plan.summary,
+                "lesson": state.get('lesson'),
             }
             s.db.execute("""UPDATE teaching_turns SET status='completed',evidence_json=?,move_json=?,response_json=?
                 WHERE turn_id=? AND status='evidence_committed'""",

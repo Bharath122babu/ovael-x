@@ -291,8 +291,10 @@ def test_agent_receives_same_question_history_and_evidence(runtime,monkeypatch):
     assert move.content_status=='generated' and len(captured)==2
     context=captured[0]['teaching_context_untrusted']
     assert context['learner_message']==frame.learner_query and context['history'][0]['text']=='Please use simple English'
-    assert context['source_hits'][0]['id']==frame.source_hits[0]['chunk_id']
+    assert captured[0]['sources'][0]['id']==frame.source_hits[0]['chunk_id']
+    assert 'source_hits' not in context  # Sources travel once, outside the history capsule.
     assert captured[1]['teaching_context_untrusted']==context
+    assert captured[1]['sources'][0]['id']==frame.source_hits[0]['chunk_id']
     assert move.citations==[frame.source_hits[0]['citation_location']]
 
 

@@ -95,6 +95,7 @@ class LearningSessionStart(BaseModel):
 class LearningTurnInput(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     response: str = Field(default="", max_length=200_000)
+    reasoning: str = Field(default='', max_length=4000)
     selected_option: int | None = Field(default=None, ge=0, le=20)
     numeric_value: float | None = None
     code: str | None = Field(default=None, max_length=200_000)
@@ -558,7 +559,7 @@ class TeachingService:
             )
         return {"teaching_session_id": session_id, "status": "completed", "state_delta": state_delta}
 
-    def attach(self, *, user_id, session_id, attachments):
+    def attach(self, *, user_id, session_id, attachments, append=False):
         from .learning_transactions import _access
         from .teaching_context import authorized_attachments
         with self._session_locks.hold(session_id), self.db.transaction():
@@ -567,6 +568,9 @@ class TeachingService:
             if row['pending_turn_id']:
                 raise ValueError('Retry the pending turn before changing material')
             state = self.db.loads(row['state_json'], {})
+            if append:
+                incoming = {item['document_id'] for item in attachments}
+                attachments = [item for item in state.get('attachments', []) if item['document_id'] not in incoming] + attachments
             state['attachments'] = authorized_attachments(self.db, user_id, row['course_id'], attachments)
             state.pop('active_assessment', None)
             state['current_move'] = None
@@ -601,6 +605,7 @@ class TeachingService:
             'attachments': state.get('attachments', []),
             'interaction': state.get('interaction', 'study'),
             'history': self._conversation_history(user_id, row, state),
+            'lesson': state.get('lesson'),
         }
 
     # ------------------------------------------------------------------
@@ -658,6 +663,11 @@ class TeachingService:
         history = conversation_context or []
         if teaching_session_id and session_row and not history:
             history = self._conversation_history(content_user_id, self._session(content_user_id, teaching_session_id), session_state)[-6:]
+        from .lesson_workflow import current_concept
+        concept_id = current_concept(session_state, concept_id)
+        phase = (session_state.get('lesson') or {}).get('phase')
+        if phase in {'probe', 'practice', 'review'}:
+            mode = 'calibration' if phase == 'probe' else phase
         from .material_content import terms
         import re
         referential = bool(history) and (query == concept_id or not terms(query) or (len(terms(query)) <= 2 and bool(re.search(r'\b(this|that|it|again|step|previous|above)\b', query, re.I))))
@@ -680,9 +690,13 @@ class TeachingService:
         context = {**frame.context, 'attachments': session_state.get('attachments', []),
             'conversation_history': history, 'session_goal': session_goal or '',
             'interaction': session_state.get('interaction', 'study')}
+        from .teaching_context import course_policy
+        context['course_policy'] = course_policy(self.db, course_id)
+        from .lesson_workflow import capsule
+        context['session_capsule'] = capsule(session_state, session_goal)
         frame = frame.model_copy(update={'context': context})
         if session_state.get('interaction') == 'chat' and learner_intent not in {'answer', 'practice'}:
-            frame = frame.model_copy(update={'action': 'explain', 'semantic_requirement': 'explanation', 'model_call_budget': 2 if self.decision.review_teaching else 1})
+            frame = frame.model_copy(update={'action': 'explain', 'semantic_requirement': 'explanation', 'model_call_budget': 3 if self.decision.tool_teaching else 2 if self.decision.review_teaching else 1})
         move = self._generate_move(
             user_id=content_user_id, subject_id=subject_id, course_id=course_id, plan=frame, transaction_budget=budget
         )
@@ -715,13 +729,15 @@ class TeachingService:
             history=plan.context.get('conversation_history', [])[-6:], attachments=plan.context.get('attachments', []),
             source_hits=hits, teaching_program=(plan.teaching_policy or {}).get('selected') or {},
             presentation=plan.context.get('presentation', {}), evidence_dimension=plan.evidence_dimension,
-            learner_state={'diagnosis': plan.diagnosis, 'adaptive': plan.adaptive, 'proof': plan.proof_learning}).model_dump()
+            learner_state={'diagnosis': plan.diagnosis, 'adaptive': plan.adaptive, 'proof': plan.proof_learning},
+            course_policy=plan.context.get('course_policy', {}),
+            session_capsule=plan.context.get('session_capsule', {})).model_dump()
 
     def _run_specialist(self, *, role: str, user_id: str, subject_id: str,
                         course_id: str | None, plan: DecisionFrame, concept_name: str,
                         budget: SemanticBudget, producer):
         runtime = getattr(self.harness, 'runtime', None)
-        if role == 'teaching' and runtime is not None and runtime.settings.agent_execution_enabled and self.memory_mode == 'server' and self.memory.personalization_enabled(user_id):
+        if role == 'teaching' and runtime is not None and runtime.settings.agent_execution_enabled:
             from .harness.runtime import WorkerOutcome
             root = budget
             while root._parent is not None:
@@ -732,6 +748,8 @@ class TeachingService:
                 course_id=course_id,objective=f"{plan.action}: {concept_name}",budget=budget,
                 teaching_context=TeachingContext.model_validate(teaching_context).model_dump())
             plan.context['delivered_agent_citations'] = result.get('citations', [])
+            plan.context['delivered_agent_hits'] = result.get('source_hits', [])
+            plan.context['delivered_read_manifest'] = result.get('read_manifest', [])
             return WorkerOutcome(value=(result['markdown'],'generated' if result['status']=='reviewed_proposal' else 'unavailable'),trace={
                 'task_id':result.get('task_id'),'review_task_id':result.get('review_task_id'),
                 'status':result['status'],'budget':root.snapshot()})
@@ -834,8 +852,12 @@ class TeachingService:
                 )
                 (content, content_status), worker_trace = result.value, result.trace
                 if plan.context.get('delivered_agent_citations') is not None:
+                    source_hits = plan.context.get('delivered_agent_hits', [])
                     used = set(plan.context['delivered_agent_citations'])
                     citations = [str(h.get('citation_location') or h.get('source_id')) for h in source_hits if h.get('chunk_id') in used]
+                    source_manifest = [{'chunk_id': h['chunk_id'], 'version': str(h.get('version', '1')),
+                        'sha256': hashlib.sha256(str(h.get('content', '')).encode()).hexdigest()} for h in source_hits]
+                    source_manifest += plan.context.get('delivered_read_manifest', [])
             else:
                 content, content_status = self._generate_explanation(
                     plan, budget, concept_name, subject_id=subject_id, course_id=course_id)
@@ -1604,6 +1626,7 @@ class TeachingService:
                 state["persist_personalization"] = enabled
                 if not enabled:
                     state["context_capsule"] = {}
+                    state.pop('session_capsule', None)
                 engine_id = str(state.get("engine_user_id") or user_id)
                 if engine_id != user_id:
                     self.memory.set_personalization(engine_id, enabled)

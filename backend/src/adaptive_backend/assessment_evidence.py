@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import math
+import unicodedata
 from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 from .harness.budget import SemanticBudget
@@ -44,6 +45,7 @@ class EvaluationResult(BaseModel):
     criterion_results: dict[str, float | None] = Field(default_factory=dict)
     modalities: list[str] = Field(default_factory=list)
     needs_review_reason: str | None = None
+    evaluator_provenance: str = 'unverified'
 
     def public_dict(self) -> dict[str, Any]:
         return self.model_dump(mode="json")
@@ -130,11 +132,11 @@ class AssessmentEvidenceEngine:
         low_conf = [p for p in parts if p.extraction_confidence is not None and p.extraction_confidence < 0.65]
         if low_conf:
             return review("OCR/transcription/vision extraction confidence below safe grading threshold")
-        def graded(score: float, confidence: float = 1., criterion: dict[str,float|None] | None = None) -> EvaluationResult:
+        def graded(score: float, confidence: float = 1., criterion: dict[str,float|None] | None = None, *, provenance='answer_key') -> EvaluationResult:
             if not math.isfinite(score) or not math.isfinite(confidence) or not 0 <= score <= 1 or not 0 <= confidence <= 1:
                 return review("Evaluator returned an invalid score or confidence")
             score = max(0., min(1., score))
-            return EvaluationResult(score=score, correct=score >= float(item.get("pass_threshold", .75)), confidence=confidence, status="graded", feedback="Assessment evaluated against the available answer key.", criterion_results=criterion or {}, modalities=modalities)
+            return EvaluationResult(score=score, correct=score >= float(item.get("pass_threshold", .75)), confidence=confidence, status="graded", feedback="Assessment evaluated against the available answer key.", criterion_results=criterion or {}, modalities=modalities, evaluator_provenance=provenance)
         if kind == "mcq":
             choice = next((p.selected_option for p in parts if p.selected_option is not None), None)
             if choice is None:
@@ -175,19 +177,25 @@ class AssessmentEvidenceEngine:
         text = " ".join(p.text for p in parts if p.text).strip()
         labels = [label for p in parts for label in p.labels]
         relations = [r for p in parts for r in p.relations]
+        # Equality must preserve mathematical signs, operators, decimal points,
+        # units and code punctuation. Word-only normalization made opposite
+        # claims such as x > 0 and x < 0 identical with full confidence.
+        # Case can also carry meaning (m versus M, or distinct identifiers).
+        # Case-only prose variations can use semantic review instead.
+        exact = lambda value: " ".join(unicodedata.normalize('NFC', str(value)).split())
         norm = lambda value: " ".join(re.findall(r"[\w]+", str(value).casefold()))
         normalized = norm(text)
-        if not normalized and not labels and not relations:
+        if not text and not labels and not relations:
             return review("No usable extracted answer text, labels, or relations")
         # Text semantics are NOT safely equivalent to lexical overlap; never award or
         # deny mastery solely from missing keywords in a long paraphrase.
-        if isinstance(key, str) and normalized and norm(key) == normalized:
+        if isinstance(key, str) and text and exact(key) == exact(text):
             return graded(1.)
-        if isinstance(key, list) and normalized and normalized in {norm(v) for v in key}:
+        if isinstance(key, list) and text and exact(text) in {exact(v) for v in key if isinstance(v, str)}:
             return graded(1.)
         if isinstance(key, dict):
             accepted = key.get("acceptable_answers") or []
-            if normalized and normalized in {norm(v) for v in accepted}:
+            if text and exact(text) in {exact(v) for v in accepted if isinstance(v, str)}:
                 return graded(1.)
             # A concept rubric can only grade on exact explicitly declared terms
             # when rubric author explicitly opted in to lexical grading.
@@ -217,4 +225,4 @@ class AssessmentEvidenceEngine:
         score, confidence = scored
         if confidence < .75:
             return review("Semantic grade below confidence threshold")
-        return graded(float(score), float(confidence))
+        return graded(float(score), float(confidence), provenance='model_judgment')

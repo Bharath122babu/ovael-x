@@ -129,7 +129,8 @@ class Services:
             self.db, self.learner, self.adaptive, self.retrieval, self.knowledge, self.causal_gaps,
             self.pedagogy_policy, self.proof_learning, self.practice,
         )
-        self.decision.review_teaching = settings.agent_execution_enabled and settings.memory_mode == "server"
+        self.decision.review_teaching = settings.agent_execution_enabled
+        self.decision.tool_teaching = settings.agent_execution_enabled
         self.subject_runtime.graph_enabled = settings.graph_memory_enabled
         self.semantic = SemanticCoprocessor(self.models, self.subject_runtime, self.knowledge)
         self.teaching = TeachingService(
@@ -613,4 +614,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(memory_router)
     from .mcp_api import router as mcp_client_router
     app.include_router(mcp_client_router)
+    from .education_api import router as education_router
+    app.include_router(education_router)
     return app

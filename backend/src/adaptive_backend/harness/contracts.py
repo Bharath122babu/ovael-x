@@ -58,3 +58,4 @@ class Review(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     supported: bool
     issues: list[str] = Field(max_length=8)
+    codes: list[str] = Field(default_factory=list, max_length=8)

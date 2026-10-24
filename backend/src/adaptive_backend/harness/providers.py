@@ -144,6 +144,16 @@ class ModelGateway:
             system=system, user=user, temperature=temperature, max_tokens=max_tokens
         )
 
+    @property
+    def planning_available(self) -> bool:
+        return self.local_available or self.supervisor_available or self.tutor_available
+
+    def planning_json(self, *, system: str, payload: dict, max_tokens=1200, temperature=0):
+        """Availability and dispatch share one route; never retry another provider."""
+        if self.local_available:
+            return self.local_json(system=system, payload=payload, max_tokens=max_tokens, temperature=temperature)
+        return self.route_json('planning', system=system, payload=payload, max_tokens=max_tokens, temperature=temperature)
+
     def route_json(
         self,
         route: ModelRoute,

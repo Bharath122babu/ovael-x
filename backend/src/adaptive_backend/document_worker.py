@@ -22,7 +22,7 @@ def main():
     from .config import Settings
     payload=json.loads(sys.stdin.read(32000))
     values=payload['settings']
-    for name in ('db_path','storage_dir','memory_dir'):
+    for name in ('db_path','storage_dir','memory_dir','harness_recipe_path'):
         if values.get(name) is not None:
             values[name]=Path(values[name])
     services=Services(Settings(**values))

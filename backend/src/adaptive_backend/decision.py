@@ -112,6 +112,7 @@ class DecisionKernel:
         self.proof_learning = proof_learning
         self.practice_controller = practice_controller or PracticeController(db)
         self.review_teaching = False
+        self.tool_teaching = False
 
     def forensics(
         self,
@@ -379,7 +380,7 @@ class DecisionKernel:
             selected_question_id=selected_question_id,
         )
         if self.review_teaching and semantic_requirement in {'explanation','deep_research'}:
-            model_budget = 3 if semantic_requirement == 'deep_research' else 2
+            model_budget = 3 if semantic_requirement == 'deep_research' or self.tool_teaching else 2
             reason_codes.append('INDEPENDENT_REVIEW_REQUIRED')
         if semantic_tier == 0:
             reason_codes.append("CODE_PATH")

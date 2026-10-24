@@ -34,6 +34,18 @@ class TeachingContext(BaseModel):
     evidence_dimension: str = 'acquisition'
     course_policy: dict = Field(default_factory=dict)
     learner_state: dict = Field(default_factory=dict)
+    session_capsule: dict = Field(default_factory=dict)
+
+
+def course_policy(db, course_id):
+    """Only server-resolved fields enter the prompt; never credentials/free text."""
+    if not course_id:
+        return {'external_sources_allowed': True, 'scope': 'subject'}
+    row = db.fetchone('SELECT policy_json FROM source_constitutions WHERE course_id=?', (course_id,))
+    value = db.loads(row['policy_json'], {}) if row else {}
+    return {'scope': 'course', **{key: value.get(key) is True for key in (
+        'external_sources_allowed', 'teacher_terminology_required')},
+        'student_personal_sources_allowed': value.get('student_personal_sources_allowed', True) is True}
 
 
 def authorized_attachments(db, user_id, course_id, values):
@@ -93,10 +105,35 @@ def validate_sources(services, user_id, course_id, manifest):
     if not manifest:
         return
     suffix = ' FOR SHARE' if services.db.dialect == 'postgresql' else ''
+    validate_read_receipts(services.db, user_id, course_id,
+        [item for item in manifest if item.get('kind') in {'page', 'note'}], getattr(services, 'markdown', None))
+    manifest = [item for item in manifest if 'chunk_id' in item]
     ids = [item['chunk_id'] for item in manifest]
+    if not ids:
+        return
     services.db.fetchall(f"SELECT chunk_id FROM knowledge_chunks WHERE chunk_id IN ({','.join('?' for _ in ids)})"+suffix, ids)
     hits = {h.chunk_id: h for h in services.decision.retrieval.get_chunks(ids, user_id=user_id, course_id=course_id)}
     for item in manifest:
         hit = hits.get(item['chunk_id'])
         if not hit or hit.version != item['version'] or hashlib.sha256(hit.content.encode()).hexdigest() != item['sha256']:
             raise ValueError('Teaching sources changed or access was revoked; retry this turn')
+
+
+def validate_read_receipts(db, user_id, course_id, receipts, memory):
+    import hashlib
+    suffix = ' FOR SHARE' if db.dialect == 'postgresql' else ''
+    for item in receipts:
+        if item['kind'] == 'note':
+            db.fetchone('SELECT revision FROM memory_documents WHERE document_id=?'+suffix, (item['document_id'],))
+            if memory is None:
+                raise ValueError('Private note access unavailable')
+            row = memory._document(user_id, item['document_id'])
+            if row['revision'] != item['revision'] or row['course_id'] != (course_id or ''):
+                raise ValueError('Note changed during generation')
+        else:
+            authorized_attachments(db, user_id, course_id, [{'document_id': item['document_id'],
+                'version': item['version'], 'first_page': item['page'], 'last_page': item['page']}])
+            row = db.fetchone('SELECT extracted_text FROM document_pages WHERE document_id=? AND page_no=?'+suffix,
+                (item['document_id'], item['page']))
+            if not row or hashlib.sha256((row['extracted_text'] or '').encode()).hexdigest() != item['sha256']:
+                raise ValueError('Read page changed during generation')
