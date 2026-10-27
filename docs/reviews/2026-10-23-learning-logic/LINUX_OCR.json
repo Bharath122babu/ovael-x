@@ -1,0 +1,33 @@
+{
+  "network_calls": 0,
+  "installed_languages": [
+    "eng",
+    "hin",
+    "osd"
+  ],
+  "cases": [
+    {
+      "case": "clean_print",
+      "normalized_character_difference": 0.0,
+      "confidence": 0.9524,
+      "quality": "usable",
+      "passed": true
+    },
+    {
+      "case": "rotated_print",
+      "normalized_character_difference": 0.0,
+      "confidence": 0.9524,
+      "quality": "usable",
+      "passed": true
+    },
+    {
+      "case": "real_31_page_scan_and_worker_continuation",
+      "initial_usable": 30,
+      "initial_pending": 1,
+      "final_usable": 31,
+      "final_status": "ready",
+      "passed": true
+    }
+  ],
+  "scope": "Synthetic printed English only; Hindi recognition, handwriting, tables and equations are not certified by this smoke."
+}

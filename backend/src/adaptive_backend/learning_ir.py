@@ -133,9 +133,10 @@ class LearningIRCompiler:
         objects: list[CompiledIRObject] = []
         for page in pages:
             text = str(page["extracted_text"] or "")
-            if not text.strip():
+            if not text.strip() or not self.db.loads(page['provenance_json'], {}).get('indexable', True):
                 continue
-            units = self.split_units(text)
+            from .material_content import spans
+            units = [part for unit in self.split_units(text) for _, _, part in spans(unit, 3000)]
             if not units:
                 units = [text.strip()[:12000]]
             for index, unit in enumerate(units, start=1):

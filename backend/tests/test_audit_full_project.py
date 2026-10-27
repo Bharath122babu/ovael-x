@@ -29,6 +29,10 @@ def test_adaptive_target_difficulty_handles_extreme_targets(settings):
     # Test boundary and extreme values of target_success
     for extreme_p in [0.0, 1.0, 0.00000001, 0.99999999]:
         engine.policy = AdaptivePolicy(target_success=extreme_p)
+        if extreme_p in {0., 1.}:
+            with pytest.raises(ValueError):
+                engine._target_difficulty_from_theta(0.0)
+            continue
         diff = engine._target_difficulty_from_theta(0.0)
         assert math.isfinite(diff)
         assert 0.0 <= diff <= 1.0

@@ -1,6 +1,7 @@
 import { useState, useRef, type KeyboardEvent } from "react";
 import {
   Activity,
+  BookOpen,
   Target,
   GitFork,
   Award,
@@ -13,9 +14,10 @@ import { useOvael } from "../../../context/OvaelContext";
 import { HistoryScreen } from "./HistoryScreen";
 import { GapForensicsScreen } from "./GapForensicsScreen";
 import { GraphScreen } from "./GraphScreen";
+import { MemoryScreen } from "./MemoryScreen";
 import { ProofScreen } from "./ProofScreen";
 
-export type ProgressTabId = "overview" | "gaps" | "graph" | "proof";
+export type ProgressTabId = "overview" | "gaps" | "graph" | "proof" | "memory";
 
 interface TabDefinition {
   id: ProgressTabId;
@@ -23,9 +25,10 @@ interface TabDefinition {
   icon: LucideIcon;
 }
 
-const TABS: TabDefinition[] = [
+const ALL_TABS: TabDefinition[] = [
   { id: "overview", label: "Overview & History", icon: Activity },
   { id: "gaps", label: "Practice Priorities", icon: Target },
+  { id: "memory", label: "Memory & Notes", icon: BookOpen },
   { id: "graph", label: "Topic Map", icon: GitFork },
   { id: "proof", label: "Skills Evidence", icon: Award },
 ];
@@ -37,7 +40,8 @@ export function ProgressScreen({
 }) {
   const [tab, setTab] = useState<ProgressTabId>("overview");
   const tabListRef = useRef<HTMLElement>(null);
-  const { sessions, map, courses } = useOvael();
+  const { sessions, map, courses, health } = useOvael();
+  const TABS = ALL_TABS.filter(item => item.id !== "graph" || health?.graph_enabled);
 
   const totalSessions = sessions?.length ?? 0;
   const mappedConcepts = map?.nodes?.length ?? 0;
@@ -161,6 +165,7 @@ export function ProgressScreen({
         aria-labelledby={`tab-${tab}`}
         tabIndex={0}
       >
+        {tab === "memory" && <MemoryScreen />}
         {tab === "overview" && <HistoryScreen onLearn={onLearn} />}
         {tab === "gaps" && <GapForensicsScreen onLearn={onLearn} />}
         {tab === "graph" && <GraphScreen onLearn={onLearn} />}

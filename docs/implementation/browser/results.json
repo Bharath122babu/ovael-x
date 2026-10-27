@@ -1,0 +1,13 @@
+{
+  "passed": true,
+  "steps": [
+    "Browser registration, recovery acknowledgment, and opt-in memory default",
+    "Private Markdown note create/render; script injection remains inert",
+    "Stale-edit conflict preserves draft; current revision reload and authenticated .md export",
+    "Durable worker summary generation and desktop/mobile layout",
+    "Browser material upload, isolated background extraction, and automatic ready-state refresh",
+    "Consent pause denies reads; resume preserves notes; deletion removes authenticated access"
+  ],
+  "pageErrors": [],
+  "csrfPresent": true
+}

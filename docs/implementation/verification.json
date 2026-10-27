@@ -1,0 +1,56 @@
+{
+  "recorded_at": "2026-10-22T18:17:10.112072+00:00",
+  "backend": {
+    "tests": 288,
+    "passed": 278,
+    "skipped": 10,
+    "failures": 0,
+    "errors": 0,
+    "seconds": 206.731
+  },
+  "frontend": {
+    "contract_tests_passed": 45,
+    "eslint": "passed",
+    "typescript_vite_build": "passed"
+  },
+  "backend_static_checks": {
+    "ruff": "passed",
+    "compileall": "passed"
+  },
+  "dependencies": {
+    "python_locked_dependencies": 58,
+    "python_known_vulnerabilities": 0,
+    "npm_production_advisories": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    }
+  },
+  "staging_readiness": {
+    "ready": true,
+    "database": true,
+    "worker": true,
+    "worker_required": true
+  },
+  "backend_image_id": "sha256:2102344bbeb67b101c2197371700a99537374a7d76c9c36189ceabda2afbd2d8",
+  "browser": {
+    "passed": true,
+    "steps": [
+      "Browser registration, recovery acknowledgment, and opt-in memory default",
+      "Private Markdown note create/render; script injection remains inert",
+      "Stale-edit conflict preserves draft; current revision reload and authenticated .md export",
+      "Durable worker summary generation and desktop/mobile layout",
+      "Browser material upload, isolated background extraction, and automatic ready-state refresh",
+      "Consent pause denies reads; resume preserves notes; deletion removes authenticated access"
+    ],
+    "pageErrors": [],
+    "csrfPresent": true
+  },
+  "live_provider_evaluation": "not run; no provider credentials requested and live spending disabled",
+  "public_release": "not performed",
+  "remote_ci_execution": "not performed; no repository remote is configured",
+  "generated_secrets_in_reviewable_files": 0
+}

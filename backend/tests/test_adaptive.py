@@ -39,15 +39,16 @@ def test_initial_adaptive_question_starts_near_medium(core, settings):
     assert decision.difficulty_band == "medium"
 
 
-def test_repeated_success_raises_ability_and_difficulty(core, settings):
+def test_distinct_successes_raise_ability_and_difficulty(core, settings):
     db, retrieval, memory, learner = core
     adaptive = AdaptiveEngine(db, memory, learner, settings)
     session = memory.start_session(user_id="up", subject_id="DSA", goal=None, source="text")
 
     state = adaptive.get_state("up", "DSA", "binary_search")
     initial_theta = state.theta
-    for _ in range(9):
+    for i in range(9):
         event = _event(session.session_id, "up", True)
+        event.metadata['question_id'] = f'independent-success-{i}'
         learner.process_event(event)
         state = adaptive.update_from_event(event)
 
@@ -68,6 +69,7 @@ def test_repeated_failure_routes_down_without_one_item_thrashing(core, settings)
     third = None
     for i in range(3):
         event = _event(session.session_id, "down", False)
+        event.metadata['question_id'] = f'independent-failure-{i}'
         learner.process_event(event)
         state = adaptive.update_from_event(event)
         if i == 0:

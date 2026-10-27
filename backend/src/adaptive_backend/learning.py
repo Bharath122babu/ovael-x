@@ -8,6 +8,7 @@ from typing import Any
 
 from .database import Database
 from .memory import MemoryService
+from .evidence_math import independence_weight, prepare_identity, quality_weight
 from .schemas import (
     ConceptState,
     DiagnosisResult,
@@ -228,21 +229,7 @@ class LearnerEngine:
         of independent mastery. Response speed and self-reported confidence are
         deliberately excluded from mastery probability updates.
         """
-        weight = max(0.0, min(1.0, base_strength))
-        if weight <= 0.0:
-            return 0.0
-        raw = event.metadata.get("behavior") or {}
-        try:
-            behavior = ResponseBehavior.model_validate(raw if isinstance(raw, dict) else {})
-        except ValueError:
-            behavior = ResponseBehavior()
-        if behavior.hint_count > 0:
-            weight /= 1.0 + 0.35 * behavior.hint_count
-        if behavior.attempt_count > 1:
-            weight /= 1.0 + 0.15 * (behavior.attempt_count - 1)
-        if behavior.evaluator_confidence is not None:
-            weight *= max(0.1, min(1.0, behavior.evaluator_confidence))
-        return max(0.0, min(1.0, weight))
+        return quality_weight(event, base_strength)
 
     def update_states_for_event(self, event: EvidenceEvent) -> list[ConceptState]:
         raw_strengths = event.metadata.get("concept_strengths", {})
@@ -269,6 +256,8 @@ class LearnerEngine:
                 multiplier = 1.0 if concept_id == event.primary_concept_id else 0.35
             base_strength *= multiplier
             strength = self._mastery_evidence_weight(event, base_strength)
+            if use_history:
+                strength *= independence_weight(self.db, event, concept_id)
             # BKT confidence is confidence in *mastery observations*, not in the
             # fact that some interaction occurred. Static suspicion, OCR input or
             # an ungraded free-text response may still belong in the event ledger
@@ -288,18 +277,7 @@ class LearnerEngine:
 
             new_count = old_count + 1
             previous_mass = self._confidence_mass(previous.confidence) if previous else 0.0
-            independence = 1.0
-            current_item = str(event.metadata.get("generated_item_id") or event.metadata.get("question_id") or "")
-            if current_item and use_history:
-                recent_same = self.db.fetchone(
-                    """SELECT 1 FROM learning_events WHERE user_id=? AND primary_concept_id=?
-                       AND event_id<>? AND json_extract(metadata_json,'$.generated_item_id')=?
-                       ORDER BY timestamp DESC LIMIT 1""",
-                    (event.user_id, concept_id, event.event_id, current_item),
-                )
-                if recent_same:
-                    independence = 0.35
-            effective_mass = previous_mass + strength * independence
+            effective_mass = previous_mass + strength
             confidence = self._evidence_confidence(effective_mass)
             if event.mistake_type and strength > 0 and (event.correct is False or (event.score is not None and event.score < 0.5)):
                 recurrence += 1
@@ -387,6 +365,7 @@ class LearnerEngine:
                 strength = self._mastery_evidence_weight(
                     event, event.evidence_strength * multiplier
                 )
+                strength *= independence_weight(self.db, event, cid)
                 if strength <= 0.0 or event.correct is None:
                     # Non-evaluated events are auditable but are not mastery
                     # observations. Preserve any earlier in-memory state exactly.
@@ -403,20 +382,7 @@ class LearnerEngine:
                 elif event.correct is True and strength >= 0.60 and recurrence > 0:
                     recurrence = max(0, recurrence - 1)
                 previous_mass = self._confidence_mass(previous.confidence) if previous else 0.0
-                independence = 1.0
-                # Replay is chronological; if an item identity has already appeared
-                # for this concept, discount repeated exposure as dependent evidence.
-                current_item = str(event.metadata.get("generated_item_id") or event.metadata.get("question_id") or "")
-                if current_item:
-                    for earlier in rows:
-                        if earlier["event_id"] == event.event_id:
-                            break
-                        if earlier["primary_concept_id"] == cid:
-                            md = self.db.loads(earlier["metadata_json"], {})
-                            if str(md.get("generated_item_id") or md.get("question_id") or "") == current_item:
-                                independence = 0.35
-                                break
-                confidence = self._evidence_confidence(previous_mass + strength * independence)
+                confidence = self._evidence_confidence(previous_mass + strength)
                 state = ConceptState(
                     user_id=user_id,
                     concept_id=cid,
@@ -786,6 +752,7 @@ class LearnerEngine:
 
     def compute_event_update(self, event: EvidenceEvent) -> tuple[list[ConceptState], DiagnosisResult]:
         self.validate_event(event)
+        prepare_identity(self.db, event)
         states = self.update_states_for_event(event)
         overrides = {state.concept_id: state for state in states}
         diagnosis = self.diagnose(

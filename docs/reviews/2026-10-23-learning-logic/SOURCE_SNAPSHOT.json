@@ -1,0 +1,114 @@
+{
+  "date": "2026-10-23",
+  "git_head": "3f2c857d125211fc144bbd5b4280aa5b142df2b8",
+  "working_tree": "Contains earlier implementation changes; no application source edits in this audit",
+  "existing_test_result": {
+    "passed": 44,
+    "failed": 0,
+    "skipped": 0
+  },
+  "synthetic_probes": 9,
+  "limitations": [
+    "Controlled OCR/model stubs; no recognition accuracy measurement",
+    "SQLite synthetic audit; no PostgreSQL run in this pass",
+    "No paid provider or live educational quality evaluation"
+  ],
+  "sources": [
+    {
+      "path": "backend/src/adaptive_backend/documents.py",
+      "sha256": "973337c5ff353bb7bb803e720e2172e64e5e3d1db1e7d497b74fbe60b426df75"
+    },
+    {
+      "path": "backend/src/adaptive_backend/document_worker.py",
+      "sha256": "4b99781a4bebabb1a6a461dd0a2f6586d37383e649fe50bab2928c9b532df858"
+    },
+    {
+      "path": "backend/src/adaptive_backend/worker.py",
+      "sha256": "80a22bd26b059433cb865a3fc7a7c605286d0d5f5ac05f0dba076aaaca434322"
+    },
+    {
+      "path": "backend/src/adaptive_backend/api_v1.py",
+      "sha256": "69f561aceb9dfe23d1e46f5e816613f1d8e6ec68b09042b73de92a43e4ec84ab"
+    },
+    {
+      "path": "backend/src/adaptive_backend/ocr.py",
+      "sha256": "83076682254398e59d59d54322d07d39170a74f9c01e6265569649ee4b66dcae"
+    },
+    {
+      "path": "backend/src/adaptive_backend/retrieval.py",
+      "sha256": "c0fdd095db7e6e3bd201b359efb38d81dec2bd74c70168ec58a92636a9aa5305"
+    },
+    {
+      "path": "backend/src/adaptive_backend/rlm.py",
+      "sha256": "c84609c4b1352b64fa5bfb0189fa4dab51b31b7481c558dbbe7f4bbb0ff0c082"
+    },
+    {
+      "path": "backend/src/adaptive_backend/course_runtime.py",
+      "sha256": "58932594ad967e43844c3a6d1890e31f3420cf6f0ffe09af606bf42eed8006bc"
+    },
+    {
+      "path": "backend/src/adaptive_backend/learning_ir.py",
+      "sha256": "1d55ab8628633ecf6d0455c52f4a8cd104e8b1fe2d74db8eea909eecdd61b00b"
+    },
+    {
+      "path": "backend/src/adaptive_backend/decision.py",
+      "sha256": "37384ce8803cab24a35efac98965870d1dd62b0c94413abfbdf411c19ea1d167"
+    },
+    {
+      "path": "backend/src/adaptive_backend/teaching.py",
+      "sha256": "bcd2641a1ec887ec988c0fb68650470255634c9565d3b09cf42dc731397c31c8"
+    },
+    {
+      "path": "backend/src/adaptive_backend/learning_transactions.py",
+      "sha256": "3501c4c826f4fbfa55afe0715612a520d719b63aa5135471b873014204779a50"
+    },
+    {
+      "path": "backend/src/adaptive_backend/assessment_evidence.py",
+      "sha256": "17bb579cfb741e4be04ed284ebb318943681009924993eeaedf3cee21c337e04"
+    },
+    {
+      "path": "backend/src/adaptive_backend/adaptive.py",
+      "sha256": "fe521c2a1d3029d33dc8eac6961fc6e79c043cd4e519bdf72d160bd66ebccd7c"
+    },
+    {
+      "path": "backend/src/adaptive_backend/pedagogy.py",
+      "sha256": "0c496d8679ffa94be2bfbbfd8d3c02984963cd3ce236e462c0484ff15640196f"
+    },
+    {
+      "path": "backend/src/adaptive_backend/proof_learning.py",
+      "sha256": "3bb737461bec4a05dd9b5ccc94c87c1493a862571ef4e6eb0c7f5133b39c6769"
+    },
+    {
+      "path": "backend/src/adaptive_backend/markdown_memory.py",
+      "sha256": "d6aae729c99d9918be6ccf7c29edc92093daf8816883a2a58780c716d6271da7"
+    },
+    {
+      "path": "backend/src/adaptive_backend/semantic.py",
+      "sha256": "3b8b436412e3ed3ea110939481cc52eef46044a626a3dede9d375a829fa8c36f"
+    },
+    {
+      "path": "backend/src/adaptive_backend/harness/runtime.py",
+      "sha256": "58c47f3faeabb2eba03da381bff4406ba48157356d00d11b99223a3de270c74f"
+    },
+    {
+      "path": "frontend/src/components/learner/screens/LearnScreen.tsx",
+      "sha256": "1143dae45463fd6eba1d729c51241be627745754c2f3ba680b6df4fdfe5dbde9"
+    },
+    {
+      "path": "frontend/src/components/learner/screens/learn/Composer.tsx",
+      "sha256": "db6baba9a7d47cf6459e4c0061c2cff9cd7679e0317496e101c20b95fbf7f6e5"
+    },
+    {
+      "path": "frontend/src/context/TeachingContext.tsx",
+      "sha256": "f014fbad876aaf115cae7b3917c9cfe27b662e88b66f454510eaf7c3eebedd12"
+    },
+    {
+      "path": "frontend/src/assessment.ts",
+      "sha256": "5d29977bbb673b30e52c337aecaafa558aaf6314d075cb3457d9b35046e4b613"
+    },
+    {
+      "path": "frontend/src/types.ts",
+      "sha256": "a4b5eae66d23b24b4b5c92c55ca372f50c8b78dbee270c86e963d02f00107cf8"
+    }
+  ]
+}

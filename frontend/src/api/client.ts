@@ -183,12 +183,14 @@ export const ovaelApi = {
       page_no: number;
       status: string;
       text: string;
+      text_hash: string;
       provenance: Record<string, unknown>;
     }>(`/documents/${documentId}/pages/${page}`),
-  uploadDocument: (file: File, courseId?: string, autoRoute = false) => {
+  uploadDocument: (file: File, courseId?: string, autoRoute = false, language = 'auto') => {
     const form = new FormData();
     form.append("file", file);
     const params = new URLSearchParams();
+    params.set('language', language);
     if (courseId) params.set("course_id", courseId);
     if (autoRoute) params.set("auto_route", "true");
     return request<DocumentRecord>(

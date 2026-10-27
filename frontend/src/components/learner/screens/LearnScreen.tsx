@@ -32,6 +32,7 @@ export function LearnScreen({
   const uploadLock = useRef(false);
   const [uploading, setUploading] = useState(false);
   const [uploadNotice, setUploadNotice] = useState("");
+  const [attachments, setAttachments] = useState<NonNullable<import("../../../types").TeachingSession['attachments']>>([]);
   const [illustrations, setIllustrations] = useState(false);
   const tail = useRef<HTMLDivElement>(null);
 
@@ -43,12 +44,9 @@ export function LearnScreen({
   // Synchronize intent with move question type
   useEffect(() => {
     const hasQuestion =
-      (t.session?.move?.options?.length || 0) > 0 ||
-      t.session?.move?.answer_type === "numeric" ||
-      t.session?.move?.answer_type === "boolean" ||
-      t.session?.move?.answer_type === "code";
+      Boolean(t.session?.move?.generated_item_id && t.session?.move?.answer_type);
     setIntent(hasQuestion ? "answer" : "ask_question");
-  }, [t.session?.move?.move_id, t.session?.move?.options?.length, t.session?.move?.answer_type]);
+  }, [t.session?.move?.move_id, t.session?.move?.generated_item_id, t.session?.move?.answer_type]);
 
   const course = courses.find((c) => c.course_id === courseId);
 
@@ -59,9 +57,8 @@ export function LearnScreen({
       courses.find((c) => c.subject_id === launch?.subjectId)?.course_id;
     if (next) setCourseId(next);
     else if (launch?.subjectId) setCourseId("");
-    else if (!courseId && courses.length) setCourseId(courses[0].course_id);
     if (launch?.conceptId) setConceptId(launch.conceptId);
-  }, [launch, courses, courseId]);
+  }, [launch, courses]);
 
   // Load concepts for selected course
   useEffect(() => {
@@ -125,7 +122,7 @@ export function LearnScreen({
 
   const session = t.session;
   const move = session?.move;
-  const disabled = t.busy || t.pending || uploading;
+  const disabled = t.busy || t.pending || uploading || topicsLoading;
 
   // Material upload handler
   async function uploadMaterials(files: File[]) {
@@ -144,12 +141,27 @@ export function LearnScreen({
     setUploading(true);
     setError("");
     const results: string[] = [];
+    let activeAttachments = [...(session?.attachments || attachments)];
 
     try {
       for (const [index, f] of files.entries()) {
         setUploadNotice(`Uploading ${f.name} (${index + 1}/${files.length})…`);
         try {
-          const document = await ovaelApi.uploadDocument(f, ownerCourseId, !ownerCourseId);
+          let document = await ovaelApi.uploadDocument(f, ownerCourseId, !selectedCourse);
+          if (selectedCourse?.membership === "learner") {
+            await api(`/v1/courses/${selectedCourse.course_id}/personal-sources`, "POST", { document_id: document.document_id, usage_role: "preferred_explanation" });
+          }
+          for (let attempt = 0; attempt < 20 && ["uploaded", "processing"].includes(document.status); attempt++) {
+            setUploadNotice(`Reading ${f.name}…`);
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+            document = await api(`/v1/documents/${document.document_id}`);
+          }
+          if (["ready", "ready_partial"].includes(document.status)) {
+            const scope = { document_id: document.document_id, version: String(document.version || 1) };
+            activeAttachments = [...activeAttachments.filter((item) => item.document_id !== scope.document_id), scope];
+            if (session) await t.attachDocuments(activeAttachments);
+            else setAttachments(activeAttachments);
+          }
           const status =
             document.status === "ready"
               ? "ready to use"
@@ -183,16 +195,18 @@ export function LearnScreen({
     | undefined;
 
   async function start(startMode: "study" | "practice" | "review") {
-    const targetSubjectId = subjectId || course?.subject_id || courses[0]?.subject_id;
-    const targetConceptId = conceptId || concepts[0]?.concept_id || map.nodes[0]?.id;
-    if (!targetSubjectId || !targetConceptId) {
+    const targetSubjectId = subjectId || course?.subject_id;
+    const targetConceptId = conceptId || concepts[0]?.concept_id;
+    if (startMode !== 'study' && (!targetSubjectId || !targetConceptId)) {
       setError("Choose a course and topic first.");
       return;
     }
     await t.start({
       subject_id: targetSubjectId,
       concept_id: targetConceptId,
-      course_id: course?.course_id || courses[0]?.course_id,
+      course_id: course?.course_id,
+      attachments,
+      interaction: startMode === 'study' ? 'chat' : 'study',
       mode: startMode,
       goal: goal.trim() || `Understand ${label}`,
     });
@@ -220,6 +234,8 @@ export function LearnScreen({
         subject_id: subjectId,
         concept_id: conceptId,
         course_id: course?.course_id,
+        attachments: launch.documentId ? [{ document_id: launch.documentId, first_page: launch.firstPage, last_page: launch.lastPage }] : [],
+        interaction: 'study',
         mode: launch.mode || "study",
         goal: launch.documentName
           ? `Explain ${label} using ${launch.documentName}`
@@ -234,7 +250,7 @@ export function LearnScreen({
         t.answer.trim() ||
         (intent === "answer" && (t.choice !== null || t.transcript)),
       )
-    : Boolean(goal.trim() && conceptId && subjectId);
+    : Boolean(goal.trim());
 
   async function submit() {
     if (disabled || !questionReady) return;
@@ -271,7 +287,7 @@ export function LearnScreen({
         notice={t.notice}
         pending={t.pending}
         busy={t.busy}
-        onNewChat={() => void t.finish()}
+        onNewChat={() => { setAttachments([]); void t.finish(); }}
         onRecover={() => void t.recover()}
       />
 

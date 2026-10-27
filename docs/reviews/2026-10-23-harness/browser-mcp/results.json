@@ -1,0 +1,13 @@
+{
+  "passed": true,
+  "steps": [
+    "Configured metadata opens no MCP connection; manual controls are hidden by default",
+    "Prompt automatically selects course service/tool; explicit approval sends once; script markup remains inert",
+    "Returned draft explicitly imported as study material",
+    "Stopping a call closes locally, records unknown outcome and never repeats the remote job",
+    "Missing source details produce a clarification without a tool call",
+    "Advanced manual inspection remains optional, starts with no selected tool and can discard without execution"
+  ],
+  "pageErrors": [],
+  "provider": "synthetic loopback only"
+}

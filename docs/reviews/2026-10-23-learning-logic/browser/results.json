@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "steps": [
+    "Upload Markdown, resolve its course, attach its version, and teach from its indexed text",
+    "Follow-up reaches the model with the previous explanation and selected source",
+    "Reload restores opted-in server conversation exchanges",
+    "Free-text assessment selects Answer automatically and records a verified score",
+    "Material inspection correction creates a new indexed source version"
+  ],
+  "pageErrors": [],
+  "model": "controlled fixture; no external model calls"
+}

@@ -6,7 +6,8 @@ import hashlib
 
 
 class SessionLocks:
-    def __init__(self):
+    def __init__(self, db=None):
+        self.db = db
         self._guard = Lock()
         self._locks = WeakValueDictionary()
 
@@ -18,11 +19,18 @@ class SessionLocks:
                 lock = RLock()
                 self._locks[session_id] = lock
         with lock:
-            yield
+            if self.db is not None:
+                with self.db.coordination_lock("teaching-session:" + session_id):
+                    yield
+            else:
+                yield
 
 
 def request_hash(db, turn, submission):
     payload = turn.model_dump(mode="json")
+    # Preserve pre-feedback fingerprints for ordinary retries after upgrading.
+    if payload.get('feedback') is None:
+        payload.pop('feedback', None)
     # Legacy fields and the equivalent explicit modality submission should
     # produce the same fingerprint. Grading uses this normalized submission.
     payload["submission"] = submission.model_dump(mode="json")

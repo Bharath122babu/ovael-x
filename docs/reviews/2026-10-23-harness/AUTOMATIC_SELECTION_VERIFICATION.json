@@ -1,0 +1,63 @@
+{
+  "date": "2026-10-23",
+  "scope": "Automatic choice of education MCP service/tool and schema-bound argument proposal; exact approval retained",
+  "backend": {
+    "tests": 327,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 10,
+    "passed": 317,
+    "seconds": 246.718
+  },
+  "new_parameterized_cases": 16,
+  "frontend": {
+    "contracts_passed": 45,
+    "lint": "passed",
+    "typescript_vite_build": "passed",
+    "warning": "Existing large vendor/Mermaid bundles"
+  },
+  "browser": {
+    "passed": true,
+    "steps": [
+      "Configured metadata opens no MCP connection; manual controls are hidden by default",
+      "Prompt automatically selects course service/tool; explicit approval sends once; script markup remains inert",
+      "Returned draft explicitly imported as study material",
+      "Stopping a call closes locally, records unknown outcome and never repeats the remote job",
+      "Missing source details produce a clarification without a tool call",
+      "Advanced manual inspection remains optional, starts with no selected tool and can discard without execution"
+    ],
+    "pageErrors": [],
+    "provider": "synthetic loopback only"
+  },
+  "python_lint": "ruff src scripts tests passed",
+  "compile": "src/scripts passed",
+  "linux": {
+    "image": "ovael-backend:auto-select-candidate",
+    "build": "passed",
+    "automatic_plan_secret_validation_approved_execution": "passed; synthetic in-process MCP adapter"
+  },
+  "archive_review": "HARNESS2_ARCHIVE_REVIEW.json",
+  "model_call_limits": {
+    "one_configured_service": 1,
+    "multiple_configured_services": 2,
+    "shared_root": true,
+    "root_seconds": 60
+  },
+  "provider_configuration": "Deferred per user preference; no real external provider or paid model traffic",
+  "limitations": [
+    "Routing authority/lifecycle tested with controlled model responses, not real-model accuracy.",
+    "Harness2 recursive self-modification/improvement is reference design only.",
+    "Closing MCP cannot undo an accepted remote job.",
+    "No real NotebookLM/video provider or public deployment performed."
+  ],
+  "files": {
+    "backend/src/adaptive_backend/mcp_workflow.py": "99b10254d17e4a02aed33e454eee54d1101ea4ab8460cf58325dbd2e3eb5687b",
+    "backend/src/adaptive_backend/mcp_api.py": "797d463dfbd65ba8b135f4b1c54e8f0dd08c36d6e422e5c8ab4b19c55a9b550f",
+    "frontend/src/api/mcp.ts": "a0d7d0f0568c61f043587bd34f53b61ba9a6ac4a4a19fffb6dfb7e4f9e8be965",
+    "frontend/src/components/learner/screens/ExternalMcpPanel.tsx": "7ee2e71edb532bb2af59d94a22fde9cd22f2477256e79821c0d987476519d57f",
+    "backend/tests/test_mcp_workflow.py": "c892cdbf0c32ca7e486dbe2272453b57893f9b26cd00fa371d5c405047be46dc",
+    "backend/tests/mcp_browser_fixture.py": "284b4028da03eabea065192db674d1aeb2052841fd37d5848ab412648713a14d",
+    "frontend/tests/mcp-workflow.e2e.cjs": "544d3b3a69ba5126a7d194a51497e6608f9c04b4f1f109303590884fc200c951"
+  },
+  "cleanup": "Stopped owned loopback browser fixture/Vite and the private PostgreSQL test container; retained image and verification artifacts."
+}

@@ -8,6 +8,7 @@ from typing import Any
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from .database import Database
+from .evidence_policy import provenance
 
 
 def _now() -> str:
@@ -332,16 +333,23 @@ class CausalGapEngine:
             return 0.0, 0
         quality_values: list[float] = []
         independent = 0
+        independent_items: set[str] = set()
         for event in events:
-            metadata = json.loads(event["metadata_json"] or "{}")
-            behavior = metadata.get("behavior") if isinstance(metadata.get("behavior"), dict) else {}
-            hints = int(metadata.get("hint_count", behavior.get("hint_count", 0)) or 0)
-            attempts = int(metadata.get("attempt_count", behavior.get("attempt_count", 1)) or 1)
+            try:
+                metadata = json.loads(event["metadata_json"] or "{}")
+            except (ValueError, TypeError):
+                metadata = {}
+            signal = provenance(metadata,correct=event["correct"],score=event["score"])
+            hints = signal.hints or 0
+            attempts = signal.attempts or 1
             strength = float(event["evidence_strength"] or 0.0)
-            mode_factor = 0.68 if event["input_mode"] == "ocr" and metadata.get("ocr_confidence") is None else 1.0
-            q = strength * mode_factor * (1.0 / (1.0 + 0.18 * hints + 0.08 * max(0, attempts - 1)))
+            mode_factor = 0.68 if event["input_mode"] == "ocr" and isinstance(metadata,dict) and metadata.get("ocr_confidence") is None else 1.0
+            uncertainty_factor = 0.70 if signal.independence == 'unknown' else 1.0
+            q = strength * mode_factor * uncertainty_factor * (1.0 / (1.0 + 0.18 * hints + 0.08 * max(0, attempts - 1)))
             quality_values.append(_clamp(q))
-            if hints == 0 and attempts == 1 and event["correct"] is not None:
+            if (signal.independence == 'independent' and signal.item_id is not None
+                    and signal.item_id not in independent_items and event["correct"] is not None):
+                independent_items.add(signal.item_id)
                 independent += 1
         return sum(quality_values) / len(quality_values), independent
 

@@ -35,6 +35,7 @@ export async function api(
   method = "GET",
   body?: unknown,
   idempotencyKey?: string,
+  signal?: AbortSignal,
 ): Promise<any> {
   const requestVersion = refreshVersion;
   const headers: Record<string, string> = {};
@@ -57,6 +58,7 @@ export async function api(
       headers,
       body: body as BodyInit,
       credentials: "same-origin",
+      signal,
     });
     if (
       response.status === 401 &&
@@ -71,9 +73,11 @@ export async function api(
         headers,
         body: body as BodyInit,
         credentials: "same-origin",
+        signal,
       });
     }
   } catch {
+    if (signal?.aborted) throw new DOMException("Call stopped locally.", "AbortError");
     throw new Error(
       "Connection interrupted. Your response is kept here; reconnect and retry.",
     );

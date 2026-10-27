@@ -10,9 +10,10 @@ from .causal_gap import CausalGapEngine
 from .database import Database
 from .learning import LearnerEngine
 from .pedagogy import DynamicTeachingPolicy
+from .practice_controller import PracticeController
 from .proof_learning import ProofOfLearningService
 from .retrieval import RetrievalService
-from .rlm import HybridKnowledgeEngine
+from .source_research import HybridKnowledgeEngine
 
 
 SemanticRequirement = Literal[
@@ -99,6 +100,7 @@ class DecisionKernel:
         causal_gaps: CausalGapEngine,
         pedagogy_policy: DynamicTeachingPolicy,
         proof_learning: ProofOfLearningService,
+        practice_controller: PracticeController | None = None,
     ):
         self.db = db
         self.learner = learner
@@ -108,6 +110,9 @@ class DecisionKernel:
         self.causal_gaps = causal_gaps
         self.pedagogy_policy = pedagogy_policy
         self.proof_learning = proof_learning
+        self.practice_controller = practice_controller or PracticeController(db)
+        self.review_teaching = False
+        self.tool_teaching = False
 
     def forensics(
         self,
@@ -146,6 +151,7 @@ class DecisionKernel:
         session_state: dict[str, Any] | None = None,
         session_goal: str | None = None,
         external_advisory: str | None = None,
+        retrieval_query: str | None = None,
     ) -> DecisionFrame:
         session_state = session_state or {}
         reason_codes: list[str] = []
@@ -199,6 +205,12 @@ class DecisionKernel:
         if cause:
             diagnosis["causal_cause_type"] = cause
 
+        practice = self.practice_controller.advise(
+            user_id=user_id, subject_id=subject_id, concept_id=target,
+            learner_intent=learner_intent, diagnosis=diagnosis, causal_case=chosen_case,
+        )
+        diagnosis["practice_advice"] = practice.to_dict()
+
         # 3) Base action from evidence, then explicit learner intent wins for this turn.
         action, learner_reason = self._base_action(
             diagnosis=diagnosis,
@@ -225,6 +237,14 @@ class DecisionKernel:
             action = "explain"
             learner_reason = "Beginning with grounded teaching before collecting independent evidence."
             reason_codes.append("TEACH_FIRST_PRIOR")
+
+        # A diagnostic probe is a candidate only; explicit learner intent still
+        # wins. Do not turn one error or an abstained hypothesis into a diagnosis.
+        if (practice.can_recommend_diagnostic and learner_intent == "answer"
+                and action in {"practice", "reassess"}):
+            action = "diagnose"
+            learner_reason = "Use one discriminating probe before inferring a cause."
+            reason_codes.append("PRACTICE_DIAGNOSTIC_PROBE")
 
         # 4) Cognitive sovereignty: minimum sufficient assistance.
         proof_state = self.proof_learning.get(
@@ -258,10 +278,15 @@ class DecisionKernel:
             user_id=content_user_id,
             subject_id=subject_id,
             concept_id=target,
-            query=query or target,
+            # An explicit chapter opening browses its pinned page, rather than
+            # requiring words like "continue" to overlap with the source text.
+            query='' if session_state.get('chapter_intro') and session_state.get('attachments') else (retrieval_query or query or target),
             course_id=course_id,
+            document_ids=[a['document_id'] for a in session_state.get('attachments', [])] or None,
+            page_ranges={a['document_id']: (a['first_page'], a['last_page']) for a in session_state.get('attachments', [])} or None,
         )
-        source_hits = list(probe.hits)
+        from .teaching_context import scoped_hits
+        source_hits = scoped_hits(list(probe.hits), session_state.get('attachments', []))
         source_mode = "deep_candidate" if probe.deep_required else "rag"
         if probe.deep_required:
             reason_codes.append(f"SOURCE_{probe.reason.upper()}")
@@ -309,6 +334,16 @@ class DecisionKernel:
             policy_context["learning_ir_types"] = sorted(counts)
             policy_context["learning_ir_counts"] = counts
 
+        policy_context["practice_advice"] = practice.to_dict()
+        saved_language = self.db.fetchone(
+            "SELECT language FROM subject_workspaces WHERE user_id=? AND subject_id=?",
+            (content_user_id, subject_id),
+        )
+        capsule_lang = (session_state.get("context_capsule") or {}).get("language")
+        preference_enabled = self.db.fetchone("SELECT personalization_enabled FROM privacy_settings WHERE user_id=?", (content_user_id,))
+        saved = saved_language["language"] if saved_language and (not preference_enabled or preference_enabled["personalization_enabled"]) else "en"
+        policy_context["language"] = capsule_lang if capsule_lang in {"en", "hi", "hi-en"} else saved
+
         learner_state = {"diagnosis": diagnosis, "adaptive": adaptive}
         policy = self.pedagogy_policy.choose(
             user_id=content_user_id,
@@ -337,7 +372,7 @@ class DecisionKernel:
                 selected_question_id = str(row["question_id"])
                 reason_codes.append("REUSE_VERIFIED_QUESTION")
 
-        if not self.question_bank_allowed(course_id):
+        if not self.question_bank_allowed(course_id) or session_state.get('attachments'):
             selected_question_id = None
             reason_codes.append("COURSE_REQUIRES_SCOPED_ASSESSMENT")
 
@@ -346,6 +381,9 @@ class DecisionKernel:
             source_mode=source_mode,
             selected_question_id=selected_question_id,
         )
+        if self.review_teaching and semantic_requirement in {'explanation','deep_research'}:
+            model_budget = 3 if semantic_requirement == 'deep_research' or self.tool_teaching else 2
+            reason_codes.append('INDEPENDENT_REVIEW_REQUIRED')
         if semantic_tier == 0:
             reason_codes.append("CODE_PATH")
         elif semantic_tier == 2:
@@ -405,7 +443,7 @@ class DecisionKernel:
         if row:
             policy = self.db.loads(row["policy_json"], {})
             return isinstance(policy, dict) and policy.get("external_sources_allowed") is True
-        return course["course_kind"] != "class"
+        return False
 
     def _learning_ir_inventory(self, course_id: str, concept_id: str) -> dict[str, int]:
         counts: dict[str, int] = {}

@@ -23,6 +23,10 @@ def search_illustrations(query: str) -> list[dict[str, str]]:
     return result[:6]
 
 def explain_illustration(settings, url: str, topic: str) -> str:
+    # This adapter does not yet reserve vision-specific costs. Never let the
+    # reference-image route bypass the production inference ledger.
+    if settings.production:
+        raise RuntimeError("Image explanation is unavailable until vision budgeting is supported. The public reference caption is still available.")
     parsed=urlsplit(url)
     if parsed.scheme!="https" or parsed.netloc!="upload.wikimedia.org" or parsed.query or parsed.fragment:
         raise ValueError("Choose an image from the public reference library")

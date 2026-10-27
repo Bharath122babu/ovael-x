@@ -19,6 +19,11 @@ from .adaptive import AdaptiveEngine
 from .state_control import MemoryCurator
 from .subject_runtime import SubjectRuntimeFactory
 from .decision import DecisionKernel
+from .practice_controller import PracticeController
+from .drill_runtime import DrillCoordinator
+from .subject_workspace import SubjectWorkspace
+from .harness.runtime import XHarness
+from .sam_extraction import SAMGraphExtraction
 from .semantic import SemanticCoprocessor
 from .auth import AuthService
 from .config import Settings
@@ -29,15 +34,20 @@ from .course_runtime import CourseIntelligenceService
 from .pedagogy import DynamicTeachingPolicy, LearnerTwinService
 from .proof_learning import ProofOfLearningService
 from .jobs import JobService
+from .durable_work import DurableWork
+from .markdown_memory import MarkdownMemory
+from .harness.budget import BudgetLedger
+from .harness.runtime import AgentRuntime
 from .mcp_server import MCPService
+from .mcp_workflow import MCPWorkflow
 from .mcp_protocol import build_mcp_protocol
 from .learning import LearnerEngine
 from .memory import MemoryService
-from .models import ModelGateway
+from .harness.providers import ModelGateway
 from .ocr import OCRService
 from .io_runtime import ModalityRuntime
 from .retrieval import RetrievalService
-from .rlm import HybridKnowledgeEngine
+from .source_research import HybridKnowledgeEngine
 from .schemas import (
     AdaptiveDecision, AdaptiveNextRequest, AdaptiveState, CodeAnalysisRequest,
     CodeAnalysisResult, EvidenceEvent, HealthResponse, KnowledgeChunkIn, KnowledgeHit,
@@ -49,19 +59,31 @@ from .speech import SpeechService, VoiceCallService
 from .storage import LocalStorage
 from .teaching import TeachingService
 from .api_v1 import router as v1_router
+from .memory_api import router as memory_router
 from .subjects import CodeReviewService, SubjectRegistry, TheoryService, seed_biology, seed_dsa, seed_builtin_catalog
 
 
 class Services:
     def __init__(self, settings: Settings):
         self.settings = settings
-        self.db = Database(settings.db_path)
+        self.db = Database(settings.database_url or settings.db_path)
         self.db.initialize()
         self.models = ModelGateway(settings)
         self.memory = MemoryService(
             self.db, compaction_session_threshold=settings.memory_compaction_session_threshold
         )
+        self.work = DurableWork(self.db)
+        self.markdown = MarkdownMemory(self.db,self.work,
+            settings.memory_dir or settings.storage_dir.parent / 'memory',
+            mode=settings.memory_mode,enabled=settings.markdown_memory_enabled)
+        self.memory.markdown = self.markdown
+        self.memory.graph_enabled = settings.graph_memory_enabled
+        self.memory.default_personalization = not settings.production
+        self.ledger = BudgetLedger(self.db,settings)
+        self.outbound_mcp = MCPWorkflow(self.db,settings,self.models,self.ledger)
+        self.auth_markdown = self.markdown
         self.retrieval = RetrievalService(self.db)
+        self.retrieval.graph_enabled = settings.graph_memory_enabled
         self.knowledge = HybridKnowledgeEngine(
             self.retrieval, self.models, enabled=settings.rlm_enabled,
             max_depth=settings.rlm_max_depth, max_calls=settings.rlm_max_calls,
@@ -84,6 +106,7 @@ class Services:
         self.io = ModalityRuntime()
         self.curator = MemoryCurator(self.learner, self.adaptive, self.memory)
         self.auth = AuthService(self.db, settings)
+        self.auth.markdown = self.markdown
         self.jobs = JobService(self.db)
         self.storage = LocalStorage(settings.storage_dir)
         self.documents = DocumentService(
@@ -92,23 +115,40 @@ class Services:
             max_document_pages=settings.max_document_pages,
             max_extracted_chars=settings.max_extracted_chars,
         )
+        self.documents.queue_work = self.work if settings.production or settings.background_documents else None
+        self.documents.continuation_work = self.work
         self.course_intelligence = CourseIntelligenceService(self.db, self.documents)
+        self.documents.finalize_content = self.course_intelligence.finalize_document
         self.course_graphs = CourseGraphService(self.db, self.models, self.knowledge)
         self.pedagogy_policy = DynamicTeachingPolicy(self.db)
         self.proof_learning = ProofOfLearningService(self.db)
         self.learner_twin = LearnerTwinService(self.db)
         self.subject_runtime = SubjectRuntimeFactory(self.db)
         self.causal_gaps = CausalGapEngine(self.db)
+        self.practice = PracticeController(self.db)
+        self.drills = DrillCoordinator(self.db, self.practice, memory_mode=settings.memory_mode)
+        self.subject_workspace = SubjectWorkspace(self.db, self.causal_gaps)
+        self.harness = XHarness(self.db, memory_mode=settings.memory_mode)
+        self.harness.ledger = self.ledger
+        self.harness.runtime = AgentRuntime(self.db,settings,self.models,self.retrieval,self.markdown,self.work,self.ledger)
+        self.sam_extraction = SAMGraphExtraction(self.db, self.models, self.harness, self.subject_workspace)
         self.decision = DecisionKernel(
             self.db, self.learner, self.adaptive, self.retrieval, self.knowledge, self.causal_gaps,
-            self.pedagogy_policy, self.proof_learning,
+            self.pedagogy_policy, self.proof_learning, self.practice,
         )
+        self.decision.review_teaching = settings.agent_execution_enabled
+        self.decision.tool_teaching = settings.agent_execution_enabled
+        self.subject_runtime.graph_enabled = settings.graph_memory_enabled
         self.semantic = SemanticCoprocessor(self.models, self.subject_runtime, self.knowledge)
         self.teaching = TeachingService(
             self.db, self.memory, self.curator, self.models, self.decision, self.code, self.subject_runtime, self.semantic,
             pedagogy_policy=self.pedagogy_policy, proof_learning=self.proof_learning, modality_runtime=self.io,
-            memory_mode=settings.memory_mode,
+            memory_mode=settings.memory_mode, harness=self.harness,
         )
+        self.teaching.ledger = self.ledger
+        self.teaching.markdown = self.markdown
+        self.drills.configure_evaluation(evaluator=self.teaching.evidence_engine,
+                    curator=self.curator,proof=self.proof_learning,memory=self.memory)
         self.voice_calls = VoiceCallService(
             self.db, self.speech, self.teaching, max_call_minutes=settings.voice_max_call_minutes
         )
@@ -223,6 +263,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Permissions-Policy"] = "camera=(), geolocation=(), payment=()"
+        if request.url.path.startswith('/v1/') and 'no-store' not in response.headers.get('Cache-Control', ''):
+            response.headers['Cache-Control'] = 'private, no-store'
+        if settings.production:
+            response.headers['Strict-Transport-Security'] = 'max-age=31536000'
+
         return response
 
     docs_paths = {"/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"}
@@ -230,11 +275,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.middleware("http")
     async def access_control(request: Request, call_next):
         path = request.url.path
+        if settings.production and request.method not in {'GET','HEAD','OPTIONS'}:
+            from .operations import admit_request
+            peer = request.client.host if request.client else 'unknown'
+            group, limit, seconds = ('register',5,900) if path == '/v1/auth/register' else ('mutation',120,60)
+            if not await run_in_threadpool(admit_request,services.db,peer,group,limit=limit,window_seconds=seconds):
+                return JSONResponse(status_code=429,content={'detail':'Too many requests. Try again later.'},headers={'Retry-After':str(seconds)})
         # /v1 application routes and MCP authenticate at their own boundary.
         # Everything else is the legacy compatibility surface (or API docs) and
         # needs a key. Neither loopback origin nor ADAPTIVE_DEBUG grants access.
         if (
-            path in {"/health", "/v1/health", "/mcp", "/mcp-legacy"}
+            path in {"/health", "/v1/health", "/readyz", "/mcp", "/mcp-legacy"}
             or path.startswith("/v1/")
             or path.startswith("/mcp/")
         ):
@@ -261,10 +312,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if user_id.startswith("lf:") or services.db.fetchone("SELECT 1 FROM users WHERE user_id=?", (user_id,)):
             raise HTTPException(status_code=403, detail="This identifier belongs to a /v1 account")
 
+    @app.get('/readyz')
+    def ready():
+        from .operations import readiness
+        try:
+            status=readiness(services)
+            return JSONResponse(status_code=200 if status['ready'] else 503,content=status)
+        except Exception:
+            return JSONResponse(status_code=503,content={'ready':False})
+
+    @app.get('/v1/operations')
+    def operations(request: Request):
+        require_admin(request)
+        from .operations import metrics
+        return metrics(services)
+
     @app.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:
         return HealthResponse(
-            version=__version__, database="sqlite-local",
+            version=__version__, database=services.db.dialect,
             tutor_api_configured=services.models.tutor_available,
             local_model_configured=services.models.local_available,
             supervisor_configured=services.models.supervisor_available,
@@ -567,4 +633,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.enable_legacy_api:
         app.include_router(legacy)
     app.include_router(v1_router)
+    app.include_router(memory_router)
+    from .mcp_api import router as mcp_client_router
+    app.include_router(mcp_client_router)
+    from .education_api import router as education_router
+    app.include_router(education_router)
+    from .text_courses import router as text_course_router
+    app.include_router(text_course_router)
     return app

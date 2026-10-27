@@ -1,0 +1,20 @@
+Verification evidence — 2026-10-17
+
+BEFORE final edge-overlay refactor:
+  Full backend run: 220 collected; 219 passed, 1 failed due missing `mcp` dependency.
+  Failure: test_learner_redesign.py::test_real_http_mcp_discovery_call_and_revocation
+  Exception: ModuleNotFoundError: No module named 'mcp'
+  Note: mcp>=2,<3 is already declared in backend/pyproject.toml.
+
+AFTER final harness integration:
+  Focused harness module: 10 tests passed.
+  Harness + DecisionKernel test selection: 17 tests passed.
+  Harness + DecisionKernel + document routing test selection: 18 tests passed (at the earlier revision).
+  Backend compileall: passed.
+  No-provider smoke script: passed.
+  Frontend Node.js contract tests: 19/19 passed.
+  Full frontend npm/TypeScript build: unverified; offline npm ci lacks zwitch-2.0.4.tgz.
+
+Full post-change regression was attempted but did not complete within the container
+execution timeout. Do not infer all backend regressions are green on the final revision.
+Live model-provider accuracy/cost and real student learning outcomes were not measured.

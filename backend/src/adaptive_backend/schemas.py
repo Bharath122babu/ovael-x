@@ -165,6 +165,8 @@ class ResponseBehavior(StrictModel):
 
 
 class AdaptiveState(StrictModel):
+    posterior_log_weights: list[float] | None = Field(default=None, exclude=True)
+    posterior_model_version: str | None = Field(default=None, exclude=True)
     user_id: str
     subject_id: str
     concept_id: str
@@ -288,6 +290,8 @@ class KnowledgeChunkIn(StrictModel):
 class KnowledgeHit(StrictModel):
     chunk_id: str
     source_id: str
+    document_id: str | None = None
+    version: str = '1'
     subject_id: str
     content: str
     concept_ids: list[str]
@@ -296,6 +300,7 @@ class KnowledgeHit(StrictModel):
     verified: bool
     source_role: str | None = None
     source_authority: float | None = Field(default=None, ge=0.0, le=1.5)
+    quality_warnings: list[str] = Field(default_factory=list)
 
 
 class KnowledgeSearchRequest(StrictModel):

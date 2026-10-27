@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
@@ -101,13 +101,50 @@ class Settings:
     allow_teacher_self_registration: bool = False
     teacher_invite_code: str | None = None
     mcp_allowed_hosts: tuple[str, ...] = ()
+    # Exact endpoint -> reviewed tool policy, not credentials or remote hints.
+    mcp_tool_policy_json: str = field(default="{}", repr=False)
     vision_url: str | None = None
     vision_model: str | None = None
     vision_api_key: str | None = None
     stt_api_key: str | None = None
     tts_api_key: str | None = None
 
+    database_url: str | None = field(default=None, repr=False)
+    production: bool = False
+    background_documents: bool = False
+    live_models_enabled: bool = False
+    markdown_memory_enabled: bool = True
+    graph_memory_enabled: bool = False
+    agent_execution_enabled: bool = False
+    memory_dir: Path | None = None
+    model_input_token_limit: int = 16000
+    model_output_token_limit: int = 2048
+    model_token_cost_micros: int = 10
+    request_cost_limit_micros: int = 600000
+    account_daily_cost_micros: int = 10000000
+    global_daily_cost_micros: int = 100000000
+    live_turn_timeout_seconds: int = 45
+    background_timeout_seconds: int = 120
+    harness_recipe_path: Path | None = None
+    harness_library_dir: Path | None = None
+
     def __post_init__(self) -> None:
+        if self.database_url and not self.database_url.startswith(("postgresql://", "postgres://")):
+            raise ValueError("database_url must be a PostgreSQL URL")
+        if self.production:
+            if not self.database_url or not self.auth_required or not self.cookie_secure or self.debug:
+                raise ValueError("Production requires PostgreSQL, authentication, secure cookies, and debug disabled")
+            if not self.auth_secret or len(self.auth_secret) < 32:
+                raise ValueError("Production requires an auth_secret of at least 32 characters")
+            if not self.allowed_origins or any(not v.startswith("https://") for v in self.allowed_origins):
+                raise ValueError("Production requires explicit HTTPS origins")
+            if self.allow_remote_without_api_key or self.allow_teacher_self_registration or self.allow_local_code_execution:
+                raise ValueError("Unsafe production configuration")
+        for name in ("model_input_token_limit", "model_output_token_limit", "model_token_cost_micros",
+                     "request_cost_limit_micros", "account_daily_cost_micros", "global_daily_cost_micros",
+                     "live_turn_timeout_seconds", "background_timeout_seconds"):
+            if getattr(self, name) <= 0:
+                raise ValueError(name + " must be positive")
         if self.request_timeout_seconds < 1:
             raise ValueError("request_timeout_seconds must be >= 1")
         if self.memory_compaction_session_threshold < 10:
@@ -151,10 +188,29 @@ class Settings:
         db = Path(os.getenv("ADAPTIVE_DB_PATH", "./data/adaptive_learning.db")).expanduser()
         return cls(
             db_path=db,
+            harness_recipe_path=Path(os.environ['OVAEL_HARNESS_RECIPE_PATH']) if os.getenv('OVAEL_HARNESS_RECIPE_PATH') else None,
+            harness_library_dir=Path(os.environ['OVAEL_HARNESS_LIBRARY_DIR']) if os.getenv('OVAEL_HARNESS_LIBRARY_DIR') else None,
+            database_url=os.getenv("OVAEL_DATABASE_URL") or None,
+            production=_bool("OVAEL_PRODUCTION", False),
+            background_documents=_bool("OVAEL_BACKGROUND_DOCUMENTS", False),
+            live_models_enabled=_bool("OVAEL_LIVE_MODELS_ENABLED", False),
+            markdown_memory_enabled=_bool("OVAEL_MARKDOWN_MEMORY_ENABLED", True),
+            graph_memory_enabled=_bool("OVAEL_GRAPH_MEMORY_ENABLED", False),
+            agent_execution_enabled=_bool("OVAEL_AGENT_EXECUTION_ENABLED", False),
+            memory_dir=Path(os.environ["OVAEL_MEMORY_DIR"]).expanduser() if os.getenv("OVAEL_MEMORY_DIR") else None,
+            model_input_token_limit=_int("OVAEL_MODEL_INPUT_TOKEN_LIMIT", 16000),
+            model_output_token_limit=_int("OVAEL_MODEL_OUTPUT_TOKEN_LIMIT", 2048),
+            model_token_cost_micros=_int("OVAEL_MODEL_TOKEN_COST_MICROS", 10),
+            request_cost_limit_micros=_int("OVAEL_REQUEST_COST_LIMIT_MICROS", 600000),
+            account_daily_cost_micros=_int("OVAEL_ACCOUNT_DAILY_COST_MICROS", 10000000),
+            global_daily_cost_micros=_int("OVAEL_GLOBAL_DAILY_COST_MICROS", 100000000),
+            live_turn_timeout_seconds=_int("OVAEL_LIVE_TURN_TIMEOUT_SECONDS", 45),
+            background_timeout_seconds=_int("OVAEL_BACKGROUND_TIMEOUT_SECONDS", 120),
             vision_url=os.getenv("ADAPTIVE_VISION_URL") or ("https://openrouter.ai/api/v1" if os.getenv("OPENROUTER_VISION_MODEL") and os.getenv("OPENROUTER_API_KEY") else None),
             vision_model=os.getenv("ADAPTIVE_VISION_MODEL") or os.getenv("OPENROUTER_VISION_MODEL") or None,
             vision_api_key=os.getenv("ADAPTIVE_VISION_API_KEY") or os.getenv("OPENROUTER_API_KEY") or None,
             mcp_allowed_hosts=_csv("ADAPTIVE_MCP_ALLOWED_HOSTS"),
+            mcp_tool_policy_json=os.getenv("OVAEL_MCP_TOOL_POLICY_JSON", "{}"),
             tutor_url=os.getenv("ADAPTIVE_TUTOR_URL") or ("https://openrouter.ai/api/v1" if os.getenv("OPENROUTER_API_KEY") else None),
             tutor_model=os.getenv("ADAPTIVE_TUTOR_MODEL") or os.getenv("OPENROUTER_MODEL") or None,
             tutor_api_key=os.getenv("ADAPTIVE_TUTOR_API_KEY") or os.getenv("OPENROUTER_API_KEY") or None,

@@ -1,0 +1,58 @@
+{
+  "date": "2026-10-24",
+  "method": "Read-only calls to the existing assessment engine with in-memory synthetic inputs; no database, model or network",
+  "application_code_changed": false,
+  "cases": [
+    {
+      "answer_key": "x > 0",
+      "opposite_response": "x < 0",
+      "result": {
+        "score": 1.0,
+        "correct": true,
+        "confidence": 1.0,
+        "status": "graded",
+        "feedback": "Assessment evaluated against the available answer key.",
+        "criterion_results": {},
+        "modalities": [
+          "text"
+        ],
+        "needs_review_reason": null
+      },
+      "correctness_problem": "Operator/sign changes collapse under word-only normalization"
+    },
+    {
+      "answer_key": "-5",
+      "opposite_response": "5",
+      "result": {
+        "score": 1.0,
+        "correct": true,
+        "confidence": 1.0,
+        "status": "graded",
+        "feedback": "Assessment evaluated against the available answer key.",
+        "criterion_results": {},
+        "modalities": [
+          "text"
+        ],
+        "needs_review_reason": null
+      },
+      "correctness_problem": "Operator/sign changes collapse under word-only normalization"
+    },
+    {
+      "answer_key": "A == B",
+      "opposite_response": "A != B",
+      "result": {
+        "score": 1.0,
+        "correct": true,
+        "confidence": 1.0,
+        "status": "graded",
+        "feedback": "Assessment evaluated against the available answer key.",
+        "criterion_results": {},
+        "modalities": [
+          "text"
+        ],
+        "needs_review_reason": null
+      },
+      "correctness_problem": "Operator/sign changes collapse under word-only normalization"
+    }
+  ]
+}

@@ -1,0 +1,221 @@
+{
+  "date": "2026-10-23",
+  "method": "Three fresh interpreter processes per module, -B -X importtime; import only, no Services construction, DB migration or provider call. OS file cache not flushed. Not Python 3.15 or end-to-end request benchmarking.",
+  "interpreter": "C:\\Users\\ASUS\\Downloads\\ovael-x-main (1)\\ovael-x-main\\backend\\.venv\\Scripts\\python.exe",
+  "version": "Python 3.11.15",
+  "results": [
+    {
+      "module": "adaptive_backend.config",
+      "process_wall_seconds": [
+        0.12514960000407882,
+        0.13088430000061635,
+        0.14251550000335556
+      ],
+      "median_wall_seconds": 0.13088430000061635,
+      "largest_cumulative_imports": [
+        {
+          "module": "adaptive_backend.config",
+          "self_ms": 3.129,
+          "cumulative_ms": 58.206
+        },
+        {
+          "module": "dataclasses",
+          "self_ms": 1.714,
+          "cumulative_ms": 43.195
+        },
+        {
+          "module": "site",
+          "self_ms": 3.257,
+          "cumulative_ms": 22.976
+        },
+        {
+          "module": "inspect",
+          "self_ms": 2.421,
+          "cumulative_ms": 17.902
+        },
+        {
+          "module": "re",
+          "self_ms": 1.733,
+          "cumulative_ms": 13.463
+        },
+        {
+          "module": "_virtualenv",
+          "self_ms": 2.029,
+          "cumulative_ms": 11.79
+        },
+        {
+          "module": "copy",
+          "self_ms": 2.412,
+          "cumulative_ms": 10.118
+        },
+        {
+          "module": "contextlib",
+          "self_ms": 1.46,
+          "cumulative_ms": 9.762
+        },
+        {
+          "module": "pathlib",
+          "self_ms": 1.821,
+          "cumulative_ms": 9.526
+        },
+        {
+          "module": "re._compiler",
+          "self_ms": 1.621,
+          "cumulative_ms": 7.029
+        },
+        {
+          "module": "weakref",
+          "self_ms": 4.552,
+          "cumulative_ms": 6.759
+        },
+        {
+          "module": "collections",
+          "self_ms": 1.803,
+          "cumulative_ms": 5.577
+        }
+      ]
+    },
+    {
+      "module": "adaptive_backend.worker_health",
+      "process_wall_seconds": [
+        0.1545775999984471,
+        0.1620827000006102,
+        0.15798210000502877
+      ],
+      "median_wall_seconds": 0.15798210000502877,
+      "largest_cumulative_imports": [
+        {
+          "module": "adaptive_backend.worker_health",
+          "self_ms": 0.452,
+          "cumulative_ms": 79.135
+        },
+        {
+          "module": "adaptive_backend.config",
+          "self_ms": 2.875,
+          "cumulative_ms": 54.949
+        },
+        {
+          "module": "dataclasses",
+          "self_ms": 1.531,
+          "cumulative_ms": 39.716
+        },
+        {
+          "module": "site",
+          "self_ms": 3.346,
+          "cumulative_ms": 24.382
+        },
+        {
+          "module": "inspect",
+          "self_ms": 2.431,
+          "cumulative_ms": 21.449
+        },
+        {
+          "module": "adaptive_backend.database",
+          "self_ms": 0.457,
+          "cumulative_ms": 21.196
+        },
+        {
+          "module": "_virtualenv",
+          "self_ms": 2.075,
+          "cumulative_ms": 13.768
+        },
+        {
+          "module": "pathlib",
+          "self_ms": 1.73,
+          "cumulative_ms": 12.359
+        },
+        {
+          "module": "contextlib",
+          "self_ms": 2.468,
+          "cumulative_ms": 11.694
+        },
+        {
+          "module": "re",
+          "self_ms": 1.632,
+          "cumulative_ms": 10.86
+        },
+        {
+          "module": "sqlite3",
+          "self_ms": 1.629,
+          "cumulative_ms": 8.917
+        },
+        {
+          "module": "sqlite3.dbapi2",
+          "self_ms": 1.518,
+          "cumulative_ms": 7.288
+        }
+      ]
+    },
+    {
+      "module": "adaptive_backend.app",
+      "process_wall_seconds": [
+        1.1267755000008037,
+        1.124183499996434,
+        1.0443631999951322
+      ],
+      "median_wall_seconds": 1.124183499996434,
+      "largest_cumulative_imports": [
+        {
+          "module": "adaptive_backend.app",
+          "self_ms": 0.979,
+          "cumulative_ms": 900.125
+        },
+        {
+          "module": "fastapi",
+          "self_ms": 1.316,
+          "cumulative_ms": 305.299
+        },
+        {
+          "module": "fastapi.applications",
+          "self_ms": 1.898,
+          "cumulative_ms": 302.801
+        },
+        {
+          "module": "fastapi.routing",
+          "self_ms": 5.892,
+          "cumulative_ms": 276.618
+        },
+        {
+          "module": "fastapi.params",
+          "self_ms": 2.128,
+          "cumulative_ms": 186.539
+        },
+        {
+          "module": "asyncio",
+          "self_ms": 2.392,
+          "cumulative_ms": 130.645
+        },
+        {
+          "module": "fastapi.exceptions",
+          "self_ms": 11.168,
+          "cumulative_ms": 120.814
+        },
+        {
+          "module": "adaptive_backend.api_v1",
+          "self_ms": 80.123,
+          "cumulative_ms": 110.349
+        },
+        {
+          "module": "adaptive_backend.auth",
+          "self_ms": 1.078,
+          "cumulative_ms": 106.47
+        },
+        {
+          "module": "asyncio.base_events",
+          "self_ms": 2.065,
+          "cumulative_ms": 94.101
+        },
+        {
+          "module": "adaptive_backend.decision",
+          "self_ms": 2.577,
+          "cumulative_ms": 88.763
+        },
+        {
+          "module": "adaptive_backend.rlm",
+          "self_ms": 1.106,
+          "cumulative_ms": 81.724
+        }
+      ]
+    }
+  ]
+}
