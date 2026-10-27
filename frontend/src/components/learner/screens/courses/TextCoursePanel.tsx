@@ -21,6 +21,7 @@ export function TextCoursePanel({ selectedCourseId, onCreated, onOpened }: {
   const [course, setCourse] = useState<CoursePlan | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [confirmFinish, setConfirmFinish] = useState(false);
   const attempt = useRef<CreateAttempt | null>(null);
   const locked = Boolean(attempt.current);
 
@@ -79,12 +80,13 @@ export function TextCoursePanel({ selectedCourseId, onCreated, onOpened }: {
     }
     finally { setBusy(false); }
   }
-  async function open() {
+  async function open(finishCurrent = false) {
     if (!course?.ready_to_start || busy) return;
-    setBusy(true); setError("");
-    try { if (await teaching.openTextCourse(course.course_id)) onOpened(); }
+    setBusy(true); setError(""); setConfirmFinish(false);
+    try { if (await teaching.openTextCourse(course.course_id, { finishCurrent })) onOpened(); }
     finally { setBusy(false); }
   }
+  const otherLesson = Boolean(course && teaching.session?.status === "active" && teaching.session.course_id !== course.course_id);
   function moveChapter(index: number, direction: number) {
     if (!preview || busy || attempt.current) return;
     const target = index + direction;
@@ -120,7 +122,14 @@ export function TextCoursePanel({ selectedCourseId, onCreated, onOpened }: {
         <button type="button" className="quiet-button" disabled={busy || locked} onClick={() => setPreview(null)}>Back to material</button></div>
     </div>}
     {course && <div className="text-course-status" role="status"><div><h3>Course chapters</h3><p>{course.ready_to_start ? "Ready to study" : `Material status: ${course.status.replaceAll("_", " ")}`}</p><ol>{course.plan.steps.map(step => <li key={step.step_id}>{step.title}</li>)}</ol></div>
-      <button type="button" className="primary-button" disabled={!course.ready_to_start || busy || teaching.busy} onClick={() => void open()}>Start or resume course</button>
+      {otherLesson ? <div role="status" className="text-course-actions" style={{ flexWrap: "wrap" }}><p>You have a lesson in progress. Finish it to start this course, or go back to it.</p>
+        <button type="button" className="secondary-button" disabled={busy || teaching.busy} onClick={onOpened}>Go to current lesson</button>
+        {confirmFinish
+          ? <><button type="button" className="primary-button" disabled={!course.ready_to_start || busy || teaching.busy} onClick={() => void open(true)}>Confirm finish and start</button>
+            <button type="button" className="quiet-button" disabled={busy} onClick={() => setConfirmFinish(false)}>Cancel</button></>
+          : <button type="button" className="primary-button" disabled={!course.ready_to_start || busy || teaching.busy} onClick={() => setConfirmFinish(true)}>Finish it and start this course</button>}
+      </div>
+        : <button type="button" className="primary-button" disabled={!course.ready_to_start || busy || teaching.busy} onClick={() => void open()}>Start or resume course</button>}
       {!course.ready_to_start && <p>When processing has finished, this course will be ready. Check Materials if processing failed or the source changed.</p>}
     </div>}
   </section>;

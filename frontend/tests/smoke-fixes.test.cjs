@@ -1,0 +1,18 @@
+/* Contract tests for the smoke-test fixes: open lesson, upload progress, login video. */
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const read = (file) => fs.readFileSync(path.join(__dirname, "..", "src", file), "utf8");
+
+test("a learner can finish the open lesson to start another course", () => {
+  const context = read("context/TeachingContext.tsx");
+  assert.match(context, /openTextCourse\(courseId: string, options: \{ finishCurrent\?: boolean \}/);
+  assert.match(context, /Finish the current lesson before opening another course\./);
+  const panel = read("components/learner/screens/courses/TextCoursePanel.tsx");
+  assert.match(panel, /Go to current lesson/);
+  assert.match(panel, /Finish it and start this course/);
+  assert.match(panel, /Confirm finish and start/);
+  assert.match(panel, /openTextCourse\(course\.course_id, \{ finishCurrent \}\)/);
+});

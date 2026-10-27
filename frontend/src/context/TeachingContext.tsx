@@ -299,12 +299,15 @@ function useController() {
       }
     });
   }
-  async function openTextCourse(courseId: string) {
+  async function openTextCourse(courseId: string, options: { finishCurrent?: boolean } = {}) {
     let opened = false;
     await guarded(async (valid) => {
       if (pending || buffer.current.pending) throw new Error("Recover the pending response before opening a course.");
-      if (session?.status === "active" && session.course_id !== courseId)
-        throw new Error("Finish the current lesson before opening another course.");
+      if (session?.status === "active" && session.course_id !== courseId) {
+        if (!options.finishCurrent)
+          throw new Error("Finish the current lesson before opening another course.");
+        if (!(await completeCurrent(valid))) return;
+      }
       if (session?.status === "active" && session.course_id === courseId) {
         opened = true;
         return;
@@ -424,27 +427,31 @@ function useController() {
       setNotice("Lesson recovered.");
     });
   }
+  async function completeCurrent(valid: () => boolean) {
+    if (pending || buffer.current.pending)
+      throw new Error(
+        "Recover the saved response before finishing this lesson.",
+      );
+    if (session) {
+      const result: TeachingSession = await api(
+        `/v1/learning/sessions/${session.teaching_session_id}/complete`,
+        "POST",
+      );
+      if (!valid()) return false;
+      saveStateDelta(result.state_delta);
+    }
+    setSession(null);
+    setEntries([]);
+    clearAnswer();
+    buffer.current.clear();
+    if (key) safeStorage.removeItem(key, "session");
+    setNotice("Lesson completed and added to history.");
+    await refresh();
+    return true;
+  }
   async function finish() {
     await guarded(async (valid) => {
-      if (pending || buffer.current.pending)
-        throw new Error(
-          "Recover the saved response before finishing this lesson.",
-        );
-      if (session) {
-        const result: TeachingSession = await api(
-          `/v1/learning/sessions/${session.teaching_session_id}/complete`,
-          "POST",
-        );
-        if (!valid()) return;
-        saveStateDelta(result.state_delta);
-      }
-      setSession(null);
-      setEntries([]);
-      clearAnswer();
-      buffer.current.clear();
-      if (key) safeStorage.removeItem(key, "session");
-      setNotice("Lesson completed and added to history.");
-      await refresh();
+      await completeCurrent(valid);
     });
   }
   async function extract(file: File) {
