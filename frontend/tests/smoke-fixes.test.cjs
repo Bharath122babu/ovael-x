@@ -16,3 +16,10 @@ test("a learner can finish the open lesson to start another course", () => {
   assert.match(panel, /Confirm finish and start/);
   assert.match(panel, /openTextCourse\(course\.course_id, \{ finishCurrent \}\)/);
 });
+
+test("a long material upload explains what it is doing", () => {
+  const zone = read("components/learner/screens/materials/MaterialUploadZone.tsx");
+  assert.match(zone, /useElapsedSeconds/);
+  assert.match(zone, /role="status" aria-live="polite"/);
+  assert.match(zone, /matching them to a subject/);
+});

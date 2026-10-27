@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   LoaderCircle,
@@ -27,6 +27,21 @@ interface MaterialUploadZoneProps {
   onLearn: (launch: LearningLaunch) => void;
 }
 
+/** Seconds since `active` became true, so a long upload explains itself. */
+function useElapsedSeconds(active: boolean) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (!active) {
+      setSeconds(0);
+      return;
+    }
+    const started = Date.now();
+    const timer = window.setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, [active]);
+  return seconds;
+}
+
 export function MaterialUploadZone({
   uploading,
   isDragOver,
@@ -45,6 +60,15 @@ export function MaterialUploadZone({
   onLearn,
 }: MaterialUploadZoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const elapsed = useElapsedSeconds(uploading);
+  const matchingSubject = !courseId && subjectId === "auto";
+  const progressText = !uploading
+    ? ""
+    : elapsed < 3
+      ? "Uploading your file…"
+      : matchingSubject
+        ? `Reading the pages and matching them to a subject. This can take up to a minute (${elapsed}s).`
+        : `Reading the pages (${elapsed}s).`;
 
   return (
     <>
@@ -66,7 +90,8 @@ export function MaterialUploadZone({
             </div>
             <div>
               <h3>{uploading ? "Uploading & Analyzing Document…" : "Drop study files here or browse"}</h3>
-              <p>Upload textbooks, lecture slides, and printed scans (up to 50 MB). Audio and video require a configured adapter; uncertain handwriting and diagrams need review.</p>
+              {uploading && <p role="status" aria-live="polite">{progressText}</p>}
+              {!uploading && <p>Upload textbooks, lecture slides, and printed scans (up to 50 MB). Audio and video require a configured adapter; uncertain handwriting and diagrams need review.</p>}
             </div>
           </div>
 
