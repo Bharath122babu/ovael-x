@@ -38,7 +38,14 @@ def bounded_request(endpoint,headers,body,seconds):
 
 
 class ModelUnavailable(RuntimeError):
-    pass
+    # ``retryable`` marks failures another model could avoid (overload, rate
+    # limit, unknown model, transport). Auth, budget and request errors are not.
+    def __init__(self, message: str = "", *, retryable: bool = False):
+        super().__init__(message)
+        self.retryable = retryable
+
+
+_FALLBACK_STATUSES = frozenset({404, 408, 429, 500, 502, 503, 504})
 
 
 @dataclass(slots=True)
@@ -94,10 +101,16 @@ class ModelGateway:
         return bool(self.settings.mimo_base_url and self.settings.mimo_model and self.settings.mimo_api_key)
 
     @property
+    def gemini_available(self) -> bool:
+        if self.settings.production and not self.settings.live_models_enabled:
+            return False
+        return bool(self.settings.gemini_base_url and self.settings.gemini_model and self.settings.gemini_api_key)
+
+    @property
     def tutor_available(self) -> bool:
         if self.settings.production and not self.settings.live_models_enabled:
             return False
-        return self.mimo_available or bool(self.settings.tutor_url and self.settings.tutor_model)
+        return self.gemini_available or self.mimo_available or bool(self.settings.tutor_url and self.settings.tutor_model)
 
     @property
     def local_available(self) -> bool:
@@ -126,6 +139,8 @@ class ModelGateway:
             return self.supervisor_chat(
                 system=system, user=user, temperature=0.0, max_tokens=max_tokens
             )
+        if self.gemini_available:
+            return self._gemini_chat(system=system, user=user, temperature=temperature, max_tokens=max_tokens)
         if self.settings.tutor_url and self.settings.tutor_url.startswith("https://openrouter.ai/") and self.settings.tutor_model:
             return self.tutor_chat(system=system, user=user, temperature=temperature, max_tokens=max_tokens)
         if self.mimo_available:
@@ -183,7 +198,7 @@ class ModelGateway:
         temperature: float = 0.2,
         max_tokens: int = 700,
     ) -> ModelReply:
-        if self.mimo_available and not (self.settings.tutor_url and self.settings.tutor_url.startswith("https://openrouter.ai/") and self.settings.tutor_model):
+        if self.gemini_available or (self.mimo_available and not (self.settings.tutor_url and self.settings.tutor_url.startswith("https://openrouter.ai/") and self.settings.tutor_model)):
             return self.route_chat(
                 "teaching", system=system, user=user, temperature=temperature, max_tokens=max_tokens
             )
@@ -199,6 +214,33 @@ class ModelGateway:
             max_tokens=max_tokens,
             provider="tutor_api",
         )
+
+    def _gemini_chat(self, *, system: str, user: str, temperature: float, max_tokens: int) -> ModelReply:
+        """Main Gemini model, then the fallback model once if the failure is retryable.
+
+        The fallback is a separate provider request: under a shared budget it must
+        claim its own reserved slot, so it is never hidden spend.
+        """
+        models = [self.settings.gemini_model or ""]
+        fallback = self.settings.gemini_fallback_model
+        if fallback and fallback != models[0]:
+            models.append(fallback)
+        for index, model in enumerate(models):
+            try:
+                return self._chat(
+                    base_url=self.settings.gemini_base_url or "",
+                    api_key=self.settings.gemini_api_key,
+                    model=model,
+                    system=system,
+                    user=user,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    provider="google_gemini",
+                )
+            except ModelUnavailable as exc:
+                if index + 1 >= len(models) or not exc.retryable:
+                    raise
+        raise ModelUnavailable("Gemini model is not configured")
 
     def local_chat(
         self,
@@ -337,8 +379,14 @@ class ModelGateway:
                     data = response.json()
         except httpx.HTTPStatusError as exc:
             self._circuit_failure()
-            raise ModelUnavailable(f"{provider} model request failed with HTTP {exc.response.status_code}") from exc
-        except (httpx.TransportError, ValueError, TimeoutError, BudgetDenied) as exc:
+            status = exc.response.status_code
+            raise ModelUnavailable(
+                f"{provider} model request failed with HTTP {status}", retryable=status in _FALLBACK_STATUSES
+            ) from exc
+        except (httpx.TransportError, TimeoutError) as exc:
+            self._circuit_failure()
+            raise ModelUnavailable(f"{provider} model call failed", retryable=True) from exc
+        except (ValueError, BudgetDenied) as exc:
             self._circuit_failure()
             raise ModelUnavailable(f"{provider} model call failed") from exc
 
@@ -346,10 +394,10 @@ class ModelGateway:
             text = data["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:
             self._circuit_failure()
-            raise ModelUnavailable(f"{provider} model returned an unexpected response shape") from exc
+            raise ModelUnavailable(f"{provider} model returned an unexpected response shape", retryable=True) from exc
         if not isinstance(text, str) or not text.strip():
             self._circuit_failure()
-            raise ModelUnavailable(f"{provider} model returned an empty response")
+            raise ModelUnavailable(f"{provider} model returned an empty response", retryable=True)
         if active is not None and reservation is not None:
             usage = data.get('usage') or {}
             if isinstance(usage, dict) and isinstance(usage.get('prompt_tokens'), int) and isinstance(usage.get('completion_tokens'), int):
@@ -363,7 +411,7 @@ class ModelGateway:
         base = base_url.rstrip("/")
         if base.endswith("/chat/completions"):
             return base
-        if base.endswith("/api/v1") or base.endswith("/v1"):
+        if base.endswith("/api/v1") or base.endswith("/v1") or base.endswith("/openai"):
             return f"{base}/{path}"
         return f"{base}/v1/{path}"
 

@@ -1197,7 +1197,8 @@ class TeachingService:
         item['task_family'] = item.get('task_family') or item.get('source_question_id') or hashlib.sha256(' '.join(str(item.get('stem', '')).casefold().split()).encode()).hexdigest()
         item_id = str(uuid4())
         now = _now()
-        model = self.models.settings.mimo_model or self.models.settings.tutor_model or "deterministic-fallback"
+        model = ((self.models.settings.gemini_model if self.models.gemini_available else None)
+                 or self.models.settings.mimo_model or self.models.settings.tutor_model or "deterministic-fallback")
         answer_type = str(item.get("answer_type") or "free_text")
         center = round(float(item.get("difficulty", plan.target_difficulty)) * 10.0) / 10.0
         bucket_key = hashlib.sha256(

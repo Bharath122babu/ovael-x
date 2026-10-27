@@ -92,6 +92,10 @@ All settings are read from environment variables by `Settings.from_env` in `src/
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
+| `OVAEL_GEMINI_API_KEY` | unset (falls back to `GEMINI_API_KEY`) | Google Gemini key. When set, Gemini is used instead of MiMo. |
+| `OVAEL_GEMINI_MODEL` | `gemini-3.5-flash-lite` | Main Gemini model |
+| `OVAEL_GEMINI_FALLBACK_MODEL` | `gemini-3.1-flash-lite` | Tried once when the main model returns 404, 408, 429 or 5xx, times out, or replies empty. Needs its own budget slot. Empty disables it. |
+| `OVAEL_GEMINI_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai` | Gemini OpenAI-compatible endpoint |
 | `OVAEL_MIMO_BASE_URL` | `https://token-plan-sgp.xiaomimimo.com/v1` | Default OpenAI-compatible provider endpoint |
 | `OVAEL_MIMO_MODEL` | `mimo-v2.5` | Default provider model |
 | `OVAEL_MIMO_API_KEY` | unset | Provider key. The default provider stays inactive until this is set. |

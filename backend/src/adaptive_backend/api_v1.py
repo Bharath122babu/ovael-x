@@ -264,6 +264,7 @@ def v1_health(request: Request) -> dict[str, Any]:
         "database": s.db.dialect,
         "graph_enabled": s.settings.graph_memory_enabled,
         "mimo_configured": s.models.mimo_available,
+        "gemini_configured": s.models.gemini_available,
         "teaching_configured": s.models.tutor_available,
         "media_configured": bool(shutil.which("ffmpeg")),
         "ocr_configured": bool(shutil.which("tesseract") or (not s.settings.production and ((s.settings.mimo_base_url and s.settings.mimo_api_key) or (s.settings.vision_url and s.settings.vision_model)))),

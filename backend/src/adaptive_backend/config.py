@@ -81,6 +81,10 @@ class Settings:
     mimo_base_url: str | None = None
     mimo_model: str | None = None
     mimo_api_key: str | None = None
+    gemini_base_url: str | None = None
+    gemini_model: str | None = None
+    gemini_fallback_model: str | None = None
+    gemini_api_key: str | None = None
     mcp_context_ttl_seconds: int = 900
     storage_dir: Path = Path("./data/uploads")
     max_upload_bytes: int = 100 * 1024 * 1024
@@ -256,6 +260,15 @@ class Settings:
             ).strip() or None,
             mimo_model=os.getenv("OVAEL_MIMO_MODEL", "mimo-v2.5").strip() or None,
             mimo_api_key=os.getenv("OVAEL_MIMO_API_KEY") or None,
+            # Google Gemini through its OpenAI-compatible endpoint. Inactive
+            # until a key is supplied at runtime; the fallback model is tried
+            # once when the main model is unavailable.
+            gemini_base_url=os.getenv(
+                "OVAEL_GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai"
+            ).strip() or None,
+            gemini_model=os.getenv("OVAEL_GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or None,
+            gemini_fallback_model=os.getenv("OVAEL_GEMINI_FALLBACK_MODEL", "gemini-3.1-flash-lite").strip() or None,
+            gemini_api_key=os.getenv("OVAEL_GEMINI_API_KEY") or os.getenv("GEMINI_API_KEY") or None,
             mcp_context_ttl_seconds=_int("OVAEL_MCP_CONTEXT_TTL_SECONDS", 900),
             storage_dir=Path(os.getenv("OVAEL_STORAGE_DIR", "./data/uploads")).expanduser(),
             max_upload_bytes=_int("OVAEL_MAX_UPLOAD_BYTES", 100 * 1024 * 1024),

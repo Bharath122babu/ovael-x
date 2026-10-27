@@ -715,6 +715,7 @@ Configuration is read from environment variables in `backend/src/adaptive_backen
 | Security | `OVAEL_AUTH_SECRET` | random per process | Token signing secret |
 | Security | `OVAEL_COOKIE_SECURE` | `false` | Set `true` behind HTTPS |
 | Security | `OVAEL_TRUSTED_HOSTS`, `OVAEL_ALLOWED_ORIGINS` | `localhost,127.0.0.1,::1,testserver`; none | Host checking and CORS allow-list |
+| Models | `OVAEL_GEMINI_API_KEY` (or `GEMINI_API_KEY`), `OVAEL_GEMINI_MODEL`, `OVAEL_GEMINI_FALLBACK_MODEL`, `OVAEL_GEMINI_BASE_URL` | unset, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, Gemini OpenAI-compatible URL | Google Gemini. Preferred over MiMo when a key is set. The fallback model is tried once, as its own budgeted call, when the main model is overloaded, rate-limited or unknown. |
 | Models | `OVAEL_MIMO_BASE_URL`, `OVAEL_MIMO_MODEL`, `OVAEL_MIMO_API_KEY` | provider URL, `mimo-v2.5`, unset | Default OpenAI-compatible provider. Inactive until a key is set. |
 | Models | `ADAPTIVE_TUTOR_URL`, `ADAPTIVE_TUTOR_MODEL` | unset | Alternative OpenAI-compatible endpoint |
 | Models | `ADAPTIVE_LOCAL_MODEL_URL` | unset | Local model, preferred when configured |

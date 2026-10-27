@@ -15,6 +15,7 @@ export interface Health {
   version: string;
   database: string;
   mimo_configured: boolean;
+  gemini_configured?: boolean;
   teaching_configured?: boolean;
   media_configured?: boolean;
   ocr_configured?: boolean;
