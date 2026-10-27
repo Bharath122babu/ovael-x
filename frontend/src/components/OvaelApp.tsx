@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Layers3,
   History,
+  Home,
   LogOut,
   Menu,
   MessageSquareText,
@@ -28,17 +29,18 @@ interface ScreenMeta {
 }
 
 const SCREEN_METADATA: Record<string, ScreenMeta> = {
+  home: { title: "Home", description: "Continue your learning" },
   learn: {
-    title: "Chat",
-    description: "Adaptive Socratic dialogue & verified conceptual inquiry",
+    title: "Learn",
+    description: "Study, ask questions, and practise",
   },
   courses: {
     title: "Courses",
     description: "Curated curricula & structured learning tracks",
   },
   materials: {
-    title: "Materials",
-    description: "Indexed evidence sources & course documentation",
+    title: "Library",
+    description: "Your learning materials",
   },
   history: {
     title: "Progress",
@@ -64,7 +66,7 @@ const TEACHER_SCREEN_METADATA: Record<string, ScreenMeta> = {
     description: "Curated curricula, enrolled students & analytics",
   },
   materials: {
-    title: "Materials",
+    title: "Library",
     description: "Syllabi, reference texts & evidence sources",
   },
   connections: {
@@ -78,13 +80,21 @@ const TEACHER_SCREEN_METADATA: Record<string, ScreenMeta> = {
 };
 
 const navigation = [
-  { id: "learn", label: "Chat", icon: MessageSquareText },
+  { id: "home", label: "Home", icon: Home },
+  { id: "learn", label: "Learn", icon: MessageSquareText },
   { id: "courses", label: "Courses", icon: Layers3 },
-  { id: "materials", label: "Materials", icon: BookOpen },
+  { id: "materials", label: "Library", icon: BookOpen },
   { id: "history", label: "Progress", icon: History },
   { id: "connections", label: "Connections", icon: Network },
   { id: "settings", label: "Settings", icon: Settings },
 ] as const;
+const screenPaths: Record<LearnerScreen, string> = {
+  home: "/home", learn: "/learn", courses: "/courses", materials: "/library",
+  history: "/progress", "session-history": "/history", connections: "/integrations", settings: "/settings",
+};
+function screenFromPath(path: string): LearnerScreen {
+  return (Object.entries(screenPaths).find(([, value]) => value === path)?.[0] as LearnerScreen | undefined) || "home";
+}
 export function OvaelApp() {
   return (
     <OvaelProvider>
@@ -125,19 +135,20 @@ function Product() {
       return;
     handoffSeen.current = token;
     void openHandoff(token).then((opened) => {
-      if (opened) window.history.replaceState(null, "", "/");
+      if (opened) { setScreen("learn"); window.history.replaceState(null, "", "/"); }
     });
   }, [user, memory, teachingBusy, teachingPending, openHandoff]);
   const [screen, setScreen] = useState<LearnerScreen>(() =>
-    user?.role === "teacher" ? "courses" : "learn",
+    screenFromPath(window.location.pathname),
   );
   const [mobile, setMobile] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
 
   useEffect(() => {
-    if (user?.role === "teacher" && screen === "learn") {
+    if (user?.role === "teacher" && (screen === "learn" || screen === "home")) {
       setScreen("courses");
+      window.history.replaceState(null, "", screenPaths.courses);
     }
   }, [user?.role, screen]);
   // Legacy theme contract preservation (required by bugfix-step3 contract test):
@@ -198,6 +209,11 @@ function Product() {
   const [launch, setLaunch] = useState<LearningLaunch | null>(null),
     [recovery, setRecovery] = useState("");
   useEffect(() => {
+    const restore = () => { setScreen(screenFromPath(window.location.pathname)); setLaunch(null); setMobile(false); };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
+  useEffect(() => {
     const body = document.querySelector(".app-body");
     body?.toggleAttribute("inert", mobile);
     if (!mobile) {
@@ -243,6 +259,8 @@ function Product() {
     };
   }, [profileOpen]);
   const navigate = (next: LearnerScreen, nextLaunch?: LearningLaunch) => {
+    const path = screenPaths[next];
+    if (window.location.pathname !== path) window.history.pushState(null, "", path);
     setScreen(next);
     setLaunch(next === "learn" ? nextLaunch || null : null);
     setMobile(false);
@@ -250,7 +268,7 @@ function Product() {
   };
   async function signOut() {
     try {
-      const defaultScreen = user?.role === "teacher" ? "courses" : "learn";
+      const defaultScreen = user?.role === "teacher" ? "courses" : "home";
       await logout();
       setProfileOpen(false);
       setScreen(defaultScreen);
@@ -317,7 +335,7 @@ function Product() {
           <button
             className="brand"
             aria-label="OVAEL-X home"
-            onClick={() => navigate(teacher ? "courses" : "learn")}
+            onClick={() => navigate(teacher ? "courses" : "home")}
           >
             <span className="brand-mark">O</span>
             <span className="brand-name">OVAEL-X</span>

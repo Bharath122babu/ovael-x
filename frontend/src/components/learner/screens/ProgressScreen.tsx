@@ -73,10 +73,10 @@ export function ProgressScreen({
       {/* Learning Analytics Editorial Header */}
       <header className="progress-nav-shell">
         <div className="progress-header-left">
-          <span className="progress-eyebrow">LEARNING ANALYTICS</span>
-          <h1 className="progress-title">Learning Intelligence</h1>
+          <span className="progress-eyebrow">LEARNING EVIDENCE</span>
+          <h1 className="progress-title">Progress</h1>
           <p className="progress-lead">
-            Explore your learning activity, discover knowledge gaps, and track your understanding.
+            Review your activity, practice priorities, and the evidence behind your progress.
           </p>
         </div>
 

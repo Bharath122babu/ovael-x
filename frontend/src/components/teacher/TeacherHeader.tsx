@@ -55,31 +55,31 @@ export function TeacherHeader({
     count?: number;
     badgeVariant?: "coral" | "amber" | "navy";
   }> = [
-    { id: "overview", label: "Executive Overview", icon: Layers3 },
+    { id: "overview", label: "Overview", icon: Layers3 },
     {
       id: "roster",
-      label: "Enrolled Cohort",
+      label: "Students",
       icon: Users,
       count: totalLearners,
       badgeVariant: "navy",
     },
     {
       id: "materials",
-      label: "Course Materials",
+      label: "Materials",
       icon: BookOpen,
       count: materialsCount,
       badgeVariant: "navy",
     },
     {
       id: "graph",
-      label: "Knowledge Graph",
+      label: "Curriculum",
       icon: GitBranch,
       count: proposalsCount,
       badgeVariant: isProposalPending ? "amber" : "navy",
     },
     {
       id: "gaps",
-      label: "Gap Forensics & Interventions",
+      label: "Insights",
       icon: TrendingUp,
       count: gapCountsCount,
       badgeVariant: gapCountsCount > 0 ? "coral" : "navy",
@@ -137,6 +137,7 @@ export function TeacherHeader({
                 type="button"
                 className="icon-button-subtle"
                 title="Edit course details"
+                aria-label="Edit course details"
                 onClick={onEditCourseClick}
               >
                 <Edit3 size={16} />
@@ -145,6 +146,7 @@ export function TeacherHeader({
                 type="button"
                 className="icon-button-subtle"
                 title="Create another course"
+                aria-label="Create another course"
                 onClick={onCreateCourseClick}
               >
                 <Plus size={16} />

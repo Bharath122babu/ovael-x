@@ -100,6 +100,9 @@ export function MessageList({
         />
       ) : (
         <div className="chat-messages" aria-live="polite" aria-busy={busy}>
+          {session.lesson && !move && session.lesson.phase !== "complete" && (
+            <p className="chapter-empty">This chapter is ready. Select “Teach this chapter” to begin. Earlier messages remain in this session.</p>
+          )}
           {/* Optional Illustration Panel */}
           {illustrations && (
             <IllustrationPanel

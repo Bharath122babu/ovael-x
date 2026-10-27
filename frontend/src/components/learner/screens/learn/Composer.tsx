@@ -198,11 +198,11 @@ export function Composer({
       {session && (
         <div className="chat-tools-bar">
           {/* Mode Switcher */}
-          <div className="composer-modes-pill" role="tablist" aria-label="Response Mode">
+          <div className="composer-modes-pill" role="group" aria-label="Response mode">
             <button
               type="button"
-              role="tab"
-              aria-selected={intent === "ask_question"}
+              aria-pressed={intent === "ask_question"}
+              disabled={disabled}
               className={`mode-btn ${intent === "ask_question" ? "active" : ""}`}
               onClick={() => onIntentChange("ask_question")}
             >
@@ -210,8 +210,8 @@ export function Composer({
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={intent === "answer"}
+              aria-pressed={intent === "answer"}
+              disabled={disabled}
               className={`mode-btn ${intent === "answer" ? "active" : ""}`}
               onClick={() => onIntentChange("answer")}
             >
@@ -304,7 +304,7 @@ export function Composer({
         ) : (
           <textarea
             ref={textareaRef}
-            aria-label={session ? "Message OVAEL-X" : "Start a learning conversation"}
+            aria-label={session ? (intent === "answer" ? "Your answer" : "Your question") : "Start a learning conversation"}
             rows={1}
             value={session ? answer : goal}
             disabled={disabled}
@@ -438,7 +438,7 @@ export function Composer({
             <button
               type="submit"
               className={`chat-send-btn ${busy ? "loading" : ""}`}
-              aria-label={busy ? "Sending message…" : "Send message"}
+              aria-label={busy ? "Sending…" : session && intent === "answer" ? "Submit answer" : "Ask a question"}
               disabled={disabled || !questionReady}
               title={
                 disabled
@@ -453,6 +453,7 @@ export function Composer({
               ) : (
                 <Send size={16} aria-hidden="true" />
               )}
+              <span>{busy ? "Sending…" : session && intent === "answer" ? "Submit answer" : "Ask a question"}</span>
             </button>
           </div>
         </div>

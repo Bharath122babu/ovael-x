@@ -24,6 +24,7 @@ export function AccessibilityTab({
           <label className="switch">
             <input
               type="checkbox"
+              aria-label="Reduce motion"
               checked={reduceMotion}
               onChange={(e) => onToggleReduceMotion(e.target.checked)}
             />
@@ -33,10 +34,9 @@ export function AccessibilityTab({
 
         <div className="toggle-row-card">
           <div>
-            <strong>Full Keyboard Navigation</strong>
-            <p>Chat responses, options selection (A–D, True/False), and graph inspector shortcuts are accessible via standard Tab and Enter keys.</p>
+            <strong>Keyboard navigation</strong>
+            <p>Use Tab and Enter to navigate controls. Some views also support arrow-key navigation.</p>
           </div>
-          <span className="badge-pill is-active">Active</span>
         </div>
       </div>
     </div>

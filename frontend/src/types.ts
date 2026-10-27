@@ -1,5 +1,6 @@
 export type Role = "learner" | "teacher";
 export type LearnerScreen =
+  | "home"
   | "learn"
   | "materials"
   | "history"
@@ -140,6 +141,15 @@ export interface TeachingSession {
   attachments?: Array<{ document_id: string; version?: string; first_page?: number; last_page?: number }>;
   history?: Array<{ who: "learner" | "ovael"; text: string }>;
   interaction?: "study" | "chat";
+  lesson?: {
+    revision: number;
+    goal: string;
+    phase: string;
+    current_step: string;
+    steps: Array<{ step_id: string; concept_id: string; title: string }>;
+    visited: string[];
+    progress_meaning: string;
+  } | null;
 }
 export interface DocumentRecord {
   document_id: string;
