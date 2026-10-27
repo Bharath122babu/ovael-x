@@ -306,7 +306,7 @@ function useController() {
       if (session?.status === "active" && session.course_id !== courseId) {
         if (!options.finishCurrent)
           throw new Error("Finish the current lesson before opening another course.");
-        if (!(await completeCurrent(valid))) return;
+        if (!(await completeCurrent(valid, false))) return;
       }
       if (session?.status === "active" && session.course_id === courseId) {
         opened = true;
@@ -427,7 +427,9 @@ function useController() {
       setNotice("Lesson recovered.");
     });
   }
-  async function completeCurrent(valid: () => boolean) {
+  // Refreshing replaces the memory settings, which restarts this controller and
+  // would drop a lesson opened right after, so the open-course flow skips it.
+  async function completeCurrent(valid: () => boolean, refreshAfter = true) {
     if (pending || buffer.current.pending)
       throw new Error(
         "Recover the saved response before finishing this lesson.",
@@ -446,7 +448,7 @@ function useController() {
     buffer.current.clear();
     if (key) safeStorage.removeItem(key, "session");
     setNotice("Lesson completed and added to history.");
-    await refresh();
+    if (refreshAfter) await refresh();
     return true;
   }
   async function finish() {
