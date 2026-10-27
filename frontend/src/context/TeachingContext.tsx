@@ -42,6 +42,12 @@ function useController() {
   const [busy, setBusy] = useState(false),
     [pending, setPending] = useState(false),
     [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!session || !(answer.trim() || choice !== null || transcript || speechDraft || pending)) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [session, answer, choice, transcript, speechDraft, pending]);
   const key = uid ? `ovael.session.${uid}` : "";
   useEffect(() => {
     if (owner.current !== uid) return;
@@ -293,6 +299,54 @@ function useController() {
       }
     });
   }
+  async function openTextCourse(courseId: string) {
+    let opened = false;
+    await guarded(async (valid) => {
+      if (pending || buffer.current.pending) throw new Error("Recover the pending response before opening a course.");
+      if (session?.status === "active" && session.course_id !== courseId)
+        throw new Error("Finish the current lesson before opening another course.");
+      if (session?.status === "active" && session.course_id === courseId) {
+        opened = true;
+        return;
+      }
+      const result: TeachingSession = await api(`/v1/study-courses/${encodeURIComponent(courseId)}/start`, "POST");
+      if (!valid()) return;
+      buffer.current.clear();
+      setEntries([]);
+      accept(result);
+      if (result.pending_turn) {
+        setPending(true);
+        const recovered: TeachingSession = await api(`/v1/learning/sessions/${result.teaching_session_id}/resume`, "POST", undefined, result.pending_turn_key);
+        if (!valid()) return;
+        accept(recovered, result);
+      }
+      setNotice("Course lesson opened.");
+      opened = true;
+    });
+    return opened;
+  }
+  async function nextChapter(dismissActiveQuestion: boolean) {
+    await guarded(async (valid) => {
+      if (!session?.lesson || pending || buffer.current.pending)
+        throw new Error("Recover the pending response before changing chapters.");
+      let lesson: NonNullable<TeachingSession['lesson']>;
+      try {
+        lesson = await api(`/v1/learning/sessions/${session.teaching_session_id}/lesson/control`, "POST",
+          { action: "next_step", expected_revision: session.lesson.revision, dismiss_active_question: dismissActiveQuestion });
+      } catch (e) {
+        if ((e as { status?: number }).status !== 409) throw e;
+        const latest: TeachingSession = await api(`/v1/learning/sessions/${session.teaching_session_id}`);
+        if (!valid()) return;
+        setSession(latest);
+        setNotice("The lesson changed. Its latest position has been loaded; check it before continuing.");
+        return;
+      }
+      if (!valid()) return;
+      setSession({ ...session, lesson, move: undefined });
+      clearAnswer();
+      setNotice(lesson.phase === "complete" ? "Course navigation complete. This does not indicate mastery." : "Chapter opened. Request an explanation to continue.");
+    });
+  }
   async function openHandoff(token: string) {
     let opened = false;
     await guarded(async (valid) => {
@@ -468,6 +522,8 @@ function useController() {
     send,
     recover,
     openHandoff,
+    openTextCourse,
+    nextChapter,
     attachDocuments,
     finish,
     extract,

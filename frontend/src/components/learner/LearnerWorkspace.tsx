@@ -7,6 +7,7 @@ import { CoursesScreen } from "./screens/CoursesScreen";
 import { ConnectionsScreen } from "./screens/ConnectionsScreen";
 import { HistoryScreen } from "./screens/HistoryScreen";
 import { PageTransition } from "../content/MotionPrimitives";
+import { HomeScreen } from "./screens/HomeScreen";
 
 export function LearnerWorkspace({
   screen,
@@ -19,10 +20,8 @@ export function LearnerWorkspace({
 }) {
   const renderScreen = () => {
     switch (screen) {
-      case "courses":
-        return (
-          <CoursesScreen onLearn={(launch) => onNavigate("learn", launch)} />
-        );
+      case "home":
+        return <HomeScreen onNavigate={onNavigate} />;
       case "materials":
         return (
           <MaterialsScreen onLearn={(launch) => onNavigate("learn", launch)} />
@@ -44,5 +43,10 @@ export function LearnerWorkspace({
     }
   };
 
-  return <PageTransition key={screen}>{renderScreen()}</PageTransition>;
+  return <>
+    <div hidden={screen !== "courses"}>
+      <CoursesScreen onLearn={(launch) => onNavigate("learn", launch)} onOpenSession={() => onNavigate("learn")} />
+    </div>
+    {screen !== "courses" && <PageTransition key={screen}>{renderScreen()}</PageTransition>}
+  </>;
 }

@@ -260,8 +260,8 @@ export function MaterialsScreen({
       {/* Page Heading */}
       <header className="page-heading materials-header">
         <div className="materials-header-info">
-          <p className="eyebrow cobalt">Knowledge Repository</p>
-          <h1 className="materials-title">Materials</h1>
+          <p className="eyebrow cobalt">YOUR STUDY MATERIAL</p>
+          <h1 className="materials-title">Library</h1>
           <p className="page-lead">
             Upload textbooks, notes, slides, images, and audio. Documents are indexed page-by-page
             for adaptive reference and context-grounded tutoring.

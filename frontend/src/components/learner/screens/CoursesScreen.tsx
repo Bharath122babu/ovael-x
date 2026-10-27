@@ -10,19 +10,24 @@ import {
   LoaderCircle,
 } from "lucide-react";
 import { useOvael } from "../../../context/OvaelContext";
+import { useTeaching } from "../../../context/TeachingContext";
 import { api } from "../../../api";
 import { CourseCreateModal } from "./courses/CourseCreateModal";
 import { CourseFilterBar } from "./courses/CourseFilterBar";
 import { CourseList } from "./courses/CourseList";
 import { CourseDetailDrawer } from "./courses/CourseDetailDrawer";
+import { TextCoursePanel } from "./courses/TextCoursePanel";
 import type { LearningLaunch } from "../../../types";
 
 export function CoursesScreen({
   onLearn,
+  onOpenSession,
 }: {
   onLearn: (launch: LearningLaunch) => void;
+  onOpenSession: () => void;
 }) {
   const { courses, subjects, map, documents, refresh, error, setError, loading } = useOvael();
+  const teaching = useTeaching();
 
   // Modal / studio form toggle
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -63,11 +68,27 @@ export function CoursesScreen({
     };
   }, [selectedCourseId, setError]);
 
-  const handleLearn = (launch: LearningLaunch) => {
+  const handleLearn = async (launch: LearningLaunch) => {
     if (navigating) return;
     setNavigating(true);
-    onLearn(launch);
-    setTimeout(() => setNavigating(false), 1200);
+    try {
+      if (launch.courseId && !launch.conceptId) {
+        let plan: { ready_to_start: boolean; status: string } | null = null;
+        try { plan = await api(`/v1/study-courses/${encodeURIComponent(launch.courseId)}`); }
+        catch (e) { if ((e as { status?: number }).status !== 404) throw e; }
+        if (plan) {
+          if (!plan.ready_to_start) {
+            setSelectedCourseId(launch.courseId);
+            setError(`Course material is ${plan.status.replaceAll("_", " ")}. Check its status before starting.`);
+            return;
+          }
+          if (await teaching.openTextCourse(launch.courseId)) onOpenSession();
+          return;
+        }
+      }
+      onLearn(launch);
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not open this course."); }
+    finally { setNavigating(false); }
   };
 
   // Filtered and sorted courses
@@ -191,6 +212,7 @@ export function CoursesScreen({
         setNotice={setNotice}
         onCourseCreated={(courseId) => setSelectedCourseId(courseId)}
       />
+      <TextCoursePanel selectedCourseId={selectedCourseId} onCreated={setSelectedCourseId} onOpened={onOpenSession} />
 
       {/* Courses Search, Filter & View Controls */}
       <CourseFilterBar

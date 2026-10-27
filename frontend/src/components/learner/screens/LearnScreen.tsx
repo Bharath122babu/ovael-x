@@ -274,10 +274,10 @@ export function LearnScreen({
     <div className="chat-workspace">
       {/* Workspace Header & Recovery Banners */}
       <LearnHeader
-        courseName={course?.name}
+        courseName={courses.find(item => item.course_id === session?.course_id)?.name || course?.name}
         title={
           session
-            ? map.nodes.find((n) => n.id === session.concept_id)?.label ||
+            ? session.lesson?.steps.find((step) => step.step_id === session.lesson?.current_step)?.title || map.nodes.find((n) => n.id === session.concept_id)?.label ||
               session.goal?.replace(/^Understand /, "") ||
               "Conversation"
             : "New Learning Session"
@@ -291,10 +291,27 @@ export function LearnScreen({
         onRecover={() => void t.recover()}
       />
 
+      {session?.lesson && <section className="lesson-progress" aria-label="Course lesson navigation">
+        <div>
+          <p className="eyebrow">COURSE LESSON</p>
+          <strong>{session.lesson.phase === "complete" ? "Course navigation complete" : `Chapter ${session.lesson.steps.findIndex(step => step.step_id === session.lesson?.current_step) + 1} of ${session.lesson.steps.length}`}</strong>
+          <p>{session.lesson.progress_meaning}</p>
+        </div>
+        {session.lesson.phase !== "complete" && <div className="text-course-actions">
+          {!move && <button type="button" className="secondary-button" disabled={disabled} onClick={() => void t.send("need_explanation")}>Teach this chapter</button>}
+          <button type="button" className="secondary-button" disabled={disabled} onClick={() => {
+            const hasDraft = Boolean(t.answer.trim() || t.choice !== null || t.transcript || t.speechDraft);
+            const hasQuestion = Boolean(move?.generated_item_id);
+            if ((hasDraft || hasQuestion) && !window.confirm("Moving on will dismiss the current question and clear any draft answer. Continue?")) return;
+            void t.nextChapter(hasQuestion);
+          }}>Next chapter</button>
+        </div>}
+      </section>}
+
       {/* Main Chat Scroll Container */}
       <MessageList
         session={session}
-        entries={t.entries}
+        entries={session?.lesson && !move ? [] : t.entries}
         user={user}
         profile={profile}
         courses={courses}
@@ -329,7 +346,7 @@ export function LearnScreen({
       />
 
       {/* Input & Composer Region */}
-      <Composer
+      {session?.lesson?.phase !== "complete" && <Composer
         session={session}
         move={move}
         answer={session ? t.answer : goal}
@@ -368,7 +385,7 @@ export function LearnScreen({
         onUploadMaterials={(files) => void uploadMaterials(files)}
         onNavigate={onNavigate}
         onError={setError}
-      />
+      />}
 
       {/* Drawing Pad Modal */}
       {draw && (
