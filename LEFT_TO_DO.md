@@ -4,6 +4,10 @@ Handover for the security and integrity fix branch. It records the full plan, wh
 
 **Status on 2026-10-23:** 3 of 17 fix commits are done and pushed. Commit 04 is in progress: its backend is complete and passes, and its frontend is written but not yet checked. Commits 05 to 17 have not been started.
 
+**Update on 2026-10-27:** `origin/codex/edu-harness-learning-logic` (up to `1a2427c`) was merged into this branch as `0e34c62`. The only conflict, `access_control` in `app.py`, keeps codex's production rate limiter and `/readyz` but this branch's stricter allowlist (no `settings.debug` bypass). After the merge all gates pass; 56 PostgreSQL integration tests skip without `OVAEL_TEST_DATABASE_URL`. Two consequences for the remaining work:
+- The commit 04 patch no longer applies cleanly (`app.py`, `learning_transactions.py`, `teaching.py`, `TeachingContext.tsx` fail). See section 6.
+- Codex added `operations.admit_request`, an IP-keyed limiter for production mutations and registration. Reuse or extend it for commit 09 instead of building a parallel one.
+
 ---
 
 ## 1. Ground rules (do not break these)
@@ -176,8 +180,9 @@ This handover is the extra commit `docs: add handover for Fix/Serious-Issues`. D
 - On the original machine the same changes are still uncommitted in the working tree at `/content/Projects/ovael-x`.
 - To restore it elsewhere:
   ```bash
-  git apply docs/handover/commit-04-signed-state-wip.patch
+  git apply --3way docs/handover/commit-04-signed-state-wip.patch
   ```
+  The patch was made before the codex merge (`0e34c62`), so plain `git apply` fails on `app.py`, `learning_transactions.py`, `teaching.py` and `TeachingContext.tsx`. `--3way` leaves conflict markers there to resolve by hand; re-run the backend and frontend gates afterwards.
   Then delete the patch file in the same commit 04, or in the final cleanup.
 
 ### What is implemented
@@ -335,6 +340,7 @@ Every commit follows the same workflow: red test, fix, `gate.sh` (add `frontend`
   - The existing `test_literal_criteria_optin` in `test_assessment_evidence_v4.py` must still pass.
 
 ### 09 `fix(auth): IP-aware atomic rate limiting for login, recovery and registration`
+- **Since the codex merge:** `operations.admit_request` already limits production mutations per peer IP (registration 5 per 900 s). It does not cover the per-username lockout or the racy counter below; build on it rather than duplicating it, and recheck the line numbers here.
 - **Problem:** the limit is per username only (`auth.py` 76–136), so anyone can lock a user out with 8 bad passwords. Registration is unlimited and costs two 64 MB Argon2 hashes. The read-then-write update is racy.
 - **Files:** `config.py` (`trusted_proxies` from `OVAEL_TRUSTED_PROXIES` CSV; `register_limit_per_hour=10` from `OVAEL_REGISTER_LIMIT_PER_HOUR`, at least 1), `auth.py`, `api_v1.py` (register ~282, login ~308, recover ~428).
 - **Design:**
