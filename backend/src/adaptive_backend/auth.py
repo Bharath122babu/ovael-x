@@ -326,6 +326,13 @@ class AuthService:
                 "UPDATE auth_sessions SET revoked_at=? WHERE user_id=? AND session_token_id<>? AND revoked_at IS NULL",
                 (now, principal.user_id, principal.session_token_id),
             )
+            # Connection tokens are long-lived bearer credentials; a password change
+            # must not leave them (or pending handoff links) usable.
+            conn.execute(
+                "UPDATE mcp_connections SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",
+                (now, principal.user_id),
+            )
+            conn.execute("DELETE FROM handoff_tokens WHERE user_id=? AND consumed_at IS NULL", (principal.user_id,))
         self.audit(principal.user_id, "auth.change_password")
 
     def recover(self, username: str, recovery_key: str, new_password: str) -> dict[str, str]:
@@ -361,6 +368,7 @@ class AuthService:
                 "UPDATE mcp_connections SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",
                 (now, row["user_id"]),
             )
+            conn.execute("DELETE FROM handoff_tokens WHERE user_id=? AND consumed_at IS NULL", (row["user_id"],))
         self.audit(row["user_id"], "auth.recover")
         return {"user_id": row["user_id"], "recovery_key": replacement}
 
