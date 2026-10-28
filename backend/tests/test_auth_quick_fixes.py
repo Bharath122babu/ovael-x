@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from adaptive_backend.app import create_app
+from adaptive_backend.auth import AuthError
 from adaptive_backend.mcp_server import MCPAuthError
 
 PASSWORD = "correct horse battery staple"
@@ -55,3 +56,25 @@ def test_password_change_revokes_mcp_connections_and_handoffs(settings, tmp_path
         )
         assert left["n"] == 0
         assert client.get("/v1/auth/me", headers=headers).status_code == 200
+
+
+def test_concurrent_duplicate_registration_is_a_clean_error(settings, tmp_path, monkeypatch):
+    app, client = _client(settings, tmp_path)
+    with client:
+        _register(client, "dupe-user")
+        db = app.state.services.db
+        real = db.fetchone
+
+        def blind_precheck(sql, params=()):
+            if "FROM users WHERE username" in sql and "COLLATE NOCASE" in sql and not getattr(blind_precheck, "used", False):
+                blind_precheck.used = True
+                return None
+            return real(sql, params)
+
+        monkeypatch.setattr(db, "fetchone", blind_precheck)
+        with pytest.raises(AuthError, match="already registered"):
+            app.state.services.auth.register("dupe-user", PASSWORD)
+
+        blind_precheck.used = False
+        r = client.post("/v1/auth/register", json={"username": "dupe-user", "password": PASSWORD})
+        assert r.status_code == 400, r.text

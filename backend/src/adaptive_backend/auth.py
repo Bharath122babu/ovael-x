@@ -147,22 +147,23 @@ class AuthService:
         user_id = str(uuid4())
         recovery_key = self._new_recovery_key()
         now = utc_now()
-        with self.db.transaction() as conn:
-            conn.execute(
-                """
-                INSERT INTO users(user_id,username,password_hash,recovery_hash,role,created_at,updated_at)
-                VALUES(?,?,?,?,?,?,?)
-                """,
-                (
-                    user_id,
-                    username,
-                    self._ph.hash(password),
-                    self._ph.hash(recovery_key),
-                    role,
-                    iso(now),
-                    iso(now),
-                ),
-            )
+        # Argon2 is slow and memory-heavy, so hash before taking the write lock.
+        password_hash = self._ph.hash(password)
+        recovery_hash = self._ph.hash(recovery_key)
+        try:
+            with self.db.transaction() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO users(user_id,username,password_hash,recovery_hash,role,created_at,updated_at)
+                    VALUES(?,?,?,?,?,?,?)
+                    """,
+                    (user_id, username, password_hash, recovery_hash, role, iso(now), iso(now)),
+                )
+        except Exception as exc:
+            # A concurrent registration can win between the pre-check and the INSERT.
+            if self.db.fetchone("SELECT 1 FROM users WHERE username=? COLLATE NOCASE", (username,)):
+                raise AuthError("Learner ID is already registered") from exc
+            raise
         token = self._issue_session(user_id, username, user_agent=user_agent)
         self.audit(user_id, "auth.register")
         return {
