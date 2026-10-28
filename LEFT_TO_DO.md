@@ -8,6 +8,12 @@ Handover for the security and integrity fix branch. It records the full plan, wh
 - The commit 04 patch no longer applies cleanly (`app.py`, `learning_transactions.py`, `teaching.py`, `TeachingContext.tsx` fail). See section 6.
 - Codex added `operations.admit_request`, an IP-keyed limiter for production mutations and registration. Reuse or extend it for commit 09 instead of building a parallel one.
 
+**Update on 2026-10-28:**
+- **Done and pushed:** fixes 11, 10, 14 and 15, out of order because they are independent of 04 and 09. The full backend suite passes: 399 passed, 74 skipped. The new tests are in `backend/tests/test_auth_quick_fixes.py`.
+- **Merge check:** the codex branch (`828be01`) is fully merged; nothing is missing.
+- **User test:** I ran a full browser test of the demo with Gemini (flash-lite models only) and recorded it in `FULL_USER_TEST_REPORT.md` (`4018610`). Nothing in the UI is faked, but the AI teaching loop is not ready. Section 10 below lists the follow-up fixes it found.
+- **Still open:** 04 (WIP patch), 05–09, 12, 13, 16 and 17.
+
 ---
 
 ## 1. Ground rules (do not break these)
@@ -107,12 +113,12 @@ Do **not** install `git-pushing`: it adds a Claude footer to commits. There is n
 | 07 | `fix(grading): harden semantic graders against prompt injection` | To do |
 | 08 | `fix(grading): refuse lexical credit for keyword-stuffed answers` | To do |
 | 09 | `fix(auth): IP-aware atomic rate limiting for login, recovery and registration` | To do |
-| 10 | `fix(auth): report concurrent duplicate registration as a clean error` | To do |
-| 11 | `fix(auth): revoke MCP connections when the password changes` | To do |
+| 10 | `fix(auth): report concurrent duplicate registration as a clean error` | **Done**, `52e8a9e` |
+| 11 | `fix(auth): revoke MCP connections when the password changes` | **Done**, `943358b` (also deletes unused handoff tokens; `recover()` now does too) |
 | 12 | `fix(auth): rate-limit password re-verification endpoints` | To do |
 | 13 | `fix(account): delete or anonymise owned private subjects on account deletion` | To do |
-| 14 | `fix(uploads): typed UploadTooLarge with accurate 413 messages` | To do |
-| 15 | `fix(mcp): return JSON-RPC errors instead of 500 for malformed /mcp-legacy requests` | To do |
+| 14 | `fix(uploads): typed UploadTooLarge with accurate 413 messages` | **Done**, `5080ff5` (package "safety limit"/"too many files" errors are now 400) |
+| 15 | `fix(mcp): return JSON-RPC errors instead of 500 for malformed /mcp-legacy requests` | **Done**, `3117404` (missing or bad arguments raise `MCPArgumentError`, which maps to -32602) |
 | 16 | `fix(frontend): support teacher invite codes in account creation` | To do |
 | 17 | `perf(db): reuse per-thread SQLite read connections` | To do |
 
@@ -127,6 +133,8 @@ This handover is the extra commit `docs: add handover for Fix/Serious-Issues`. D
 | After 02 | 238 | 45 |
 | After 03 | 241 | 45 |
 | With the commit 04 work-in-progress | 253 passed in a full run, plus 1 MCP relay test added afterwards (13/13 in its file), so 254 expected | not yet run |
+| Branch before 10/11/14/15 (after the codex merges; 04 not applied) | 387 passed, 74 skipped | not re-run |
+| After 11, 10, 14, 15 | 399 passed, 74 skipped | no frontend changes |
 
 ---
 
@@ -464,3 +472,12 @@ Every commit follows the same workflow: red test, fix, `gate.sh` (add `frontend`
 - The local code runner is not a sandbox against file reads; it is dev-only.
 - The frontend bundle has chunks over 500 kB (`elk` 1.5 MB, `index` 667 kB).
 - Rotate the GitHub PAT that was pasted into the working session.
+
+## 10. Follow-up fixes from the user test (2026-10-28)
+Details, evidence and file references are in `FULL_USER_TEST_REPORT.md` (F1–F8). These are not part of the original 17 and are listed in priority order. Each one still gets its own commit and test.
+1. **F3:** catch `JSONDecodeError` and other model-output parse errors in `generate_assessment` and fall back. Today a truncated model reply surfaces to the learner as a raw HTTP 400.
+2. **F2/F8:** normalise Gemini multiple-choice answer keys (letter or option text to an index) before `_validate_item`. Log the exceptions that `teaching.py` swallows around line 1041, and tell the learner when a question is the ungraded fallback template (line 1084).
+3. **F1:** decide the default for `OVAEL_AGENT_EXECUTION_ENABLED`. With `false` (the default), the model is never asked to explain. At minimum, set it in `backend/scripts/run_frontend_demo.py`.
+4. **F4:** change the default Gemini models in `config.py:269-270`. `gemini-3.1-flash-lite` returns 503, and `gemini-3.5-flash-lite` takes 22–57 s per call. Add progress feedback for slow model calls.
+5. **F5:** investigate the intermittent `failed_retryable` upload error (`UNIQUE constraint failed: document…`), seen only through the UI.
+6. **F7:** document the OCR extra (`pip install -e '.[ocr]'`) in the demo setup.
