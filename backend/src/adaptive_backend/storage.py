@@ -13,6 +13,21 @@ class StorageError(ValueError):
     pass
 
 
+def human_size(num_bytes: int) -> str:
+    mib = num_bytes / (1024 * 1024)
+    if mib >= 1:
+        return f"{mib:g} MiB"
+    return f"{num_bytes / 1024:g} KiB"
+
+
+class UploadTooLarge(StorageError):
+    """An upload or package exceeded a configured size limit (HTTP 413)."""
+
+    def __init__(self, limit_bytes: int, what: str = "Upload"):
+        self.limit_bytes = limit_bytes
+        super().__init__(f"{what} exceeds {human_size(limit_bytes)} limit")
+
+
 @dataclass(slots=True, frozen=True)
 class StoredObject:
     storage_key: str
@@ -46,7 +61,7 @@ class LocalStorage:
                         break
                     total += len(chunk)
                     if total > max_bytes:
-                        raise StorageError("Upload exceeds 100 MiB limit")
+                        raise UploadTooLarge(max_bytes)
                     digest.update(chunk)
                     out.write(chunk)
                 out.flush()

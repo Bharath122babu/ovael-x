@@ -15,6 +15,7 @@ from starlette.datastructures import Headers
 
 from .database import Database
 from .documents import DocumentService, _ALLOWED_EXTENSIONS
+from .storage import UploadTooLarge
 from .learning_ir import LearningIRCompiler
 
 
@@ -290,7 +291,7 @@ class CourseIntelligenceService:
         if not raw:
             raise ValueError("Empty course package")
         if len(raw) > self.documents.max_upload_bytes:
-            raise ValueError("Course package exceeds upload limit")
+            raise UploadTooLarge(self.documents.max_upload_bytes, "Course package")
         try:
             archive = zipfile.ZipFile(io.BytesIO(raw))
         except zipfile.BadZipFile as exc:
@@ -316,7 +317,7 @@ class CourseIntelligenceService:
                 skipped.append({"path": normalized, "reason": "unsupported learning material"})
                 continue
             if info.file_size > self.MAX_SINGLE_ENTRY:
-                raise ValueError(f"Archive entry is too large: {normalized}")
+                raise UploadTooLarge(self.MAX_SINGLE_ENTRY, f"Archive entry {normalized}")
             total += info.file_size
             if total > self.MAX_ARCHIVE_UNCOMPRESSED:
                 raise ValueError("Course package expands beyond the safety limit")

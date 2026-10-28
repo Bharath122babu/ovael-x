@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .auth import AuthError, AuthPrincipal
 from .mcp_server import DEFAULT_SCOPES, MCPAuthError
+from .storage import UploadTooLarge
 from .proof_learning import _finite
 from .teaching import LearningSessionStart, LearningTurnInput
 from .harness.budget import SemanticBudget
@@ -635,9 +636,7 @@ async def import_course_package(course_id: str, request: Request, file: UploadFi
             user_id=p.user_id, course_id=course_id, upload=file
         )
     except ValueError as exc:
-        message = str(exc)
-        status = 413 if "large" in message.lower() or "limit" in message.lower() else 400
-        raise HTTPException(status_code=status, detail=message) from exc
+        raise HTTPException(status_code=413 if isinstance(exc, UploadTooLarge) else 400, detail=str(exc)) from exc
 
 
 @router.get("/v1/courses/{course_id}/concepts")
@@ -916,8 +915,7 @@ async def upload_document(
         # transactional finalizer, including queued work and later retries.
         return record
     except ValueError as exc:
-        status = 413 if "100 MiB" in str(exc) else 400
-        raise HTTPException(status_code=status, detail=str(exc)) from exc
+        raise HTTPException(status_code=413 if isinstance(exc, UploadTooLarge) else 400, detail=str(exc)) from exc
 
 
 @router.post("/v1/documents/{document_id}/retry")

@@ -78,3 +78,76 @@ def test_concurrent_duplicate_registration_is_a_clean_error(settings, tmp_path, 
         blind_precheck.used = False
         r = client.post("/v1/auth/register", json={"username": "dupe-user", "password": PASSWORD})
         assert r.status_code == 400, r.text
+
+
+def _teacher_with_course(settings, tmp_path: Path, **overrides):
+    cfg = replace(settings, storage_dir=tmp_path / "uploads", auth_secret="s" * 48, max_upload_bytes=1024 * 1024, **overrides)
+    client = TestClient(create_app(cfg))
+    r = client.post("/v1/auth/register", json={"username": "up_teacher", "password": PASSWORD, "role": "teacher"})
+    assert r.status_code == 200, r.text
+    headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    course = client.post(
+        "/v1/courses", headers=headers,
+        json={"name": "Neuro", "subject_name": "Anatomy", "course_kind": "class"},
+    ).json()
+    return client, headers, course["course_id"]
+
+
+def _zip(entries: dict[str, bytes], compress: bool = False) -> bytes:
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED if compress else zipfile.ZIP_STORED) as archive:
+        for name, data in entries.items():
+            archive.writestr(name, data)
+    return buf.getvalue()
+
+
+def test_oversized_document_is_413_with_the_configured_limit(settings, tmp_path):
+    client, headers, cid = _teacher_with_course(settings, tmp_path)
+    with client:
+        big = b"a" * int(1.1 * 1024 * 1024)
+        r = client.post(
+            f"/v1/documents/upload?course_id={cid}", headers=headers,
+            files={"file": ("big.txt", big, "text/plain")},
+        )
+        assert r.status_code == 413, r.text
+        assert "1 MiB" in r.text
+        assert "100 MiB" not in r.text
+
+
+def test_oversized_package_is_413(settings, tmp_path):
+    client, headers, cid = _teacher_with_course(settings, tmp_path)
+    with client:
+        package = _zip({"notes.txt": b"x" * int(1.1 * 1024 * 1024)})
+        r = client.post(
+            f"/v1/courses/{cid}/package", headers=headers,
+            files={"file": ("big.zip", package, "application/zip")},
+        )
+        assert r.status_code == 413, r.text
+        assert "1 MiB" in r.text
+
+
+def test_package_entry_over_entry_limit_is_413(settings, tmp_path, monkeypatch):
+    from adaptive_backend.course_runtime import CourseIntelligenceService
+
+    monkeypatch.setattr(CourseIntelligenceService, "MAX_SINGLE_ENTRY", 100)
+    client, headers, cid = _teacher_with_course(settings, tmp_path)
+    with client:
+        package = _zip({"notes.txt": b"x" * 500}, compress=True)
+        r = client.post(
+            f"/v1/courses/{cid}/package", headers=headers,
+            files={"file": ("small.zip", package, "application/zip")},
+        )
+        assert r.status_code == 413, r.text
+
+
+def test_invalid_zip_package_is_400(settings, tmp_path):
+    client, headers, cid = _teacher_with_course(settings, tmp_path)
+    with client:
+        r = client.post(
+            f"/v1/courses/{cid}/package", headers=headers,
+            files={"file": ("bad.zip", b"not a zip", "application/zip")},
+        )
+        assert r.status_code == 400, r.text
