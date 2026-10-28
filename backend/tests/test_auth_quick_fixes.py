@@ -151,3 +151,48 @@ def test_invalid_zip_package_is_400(settings, tmp_path):
             files={"file": ("bad.zip", b"not a zip", "application/zip")},
         )
         assert r.status_code == 400, r.text
+
+
+def _mcp_headers(client: TestClient, headers):
+    con = client.post(
+        "/v1/connections/mcp",
+        headers=headers,
+        json={"client_name": "Claude", "scopes": sorted([
+            "learning.context.read",
+            "learning.map.read",
+            "learning.materials.search",
+            "learning.session.create",
+            "learning.session.interact",
+        ])},
+    ).json()
+    return {"Authorization": f"Bearer {con['access_token']}"}
+
+
+def _rpc_error(client, mh, body, code):
+    r = client.post("/mcp-legacy", headers=mh, json=body)
+    assert r.status_code == 200, r.text
+    payload = r.json()
+    assert payload["jsonrpc"] == "2.0"
+    assert payload["error"]["code"] == code, payload
+    return payload
+
+
+@pytest.mark.parametrize(
+    "body,code",
+    [
+        ([], -32600),
+        ({"jsonrpc": "2.0", "id": 1, "method": 5}, -32600),
+        ({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": "oops"}, -32602),
+        ({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_learning_context", "arguments": []}}, -32602),
+        ({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "begin_teaching_session", "arguments": {}}}, -32602),
+        ({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "search_learning_material", "arguments": {"query": "x", "limit": "many"}}}, -32602),
+    ],
+)
+def test_malformed_mcp_legacy_requests_get_jsonrpc_errors(settings, tmp_path, body, code):
+    app, client = _client(settings, tmp_path)
+    with client:
+        _, headers = _register(client)
+        mh = _mcp_headers(client, headers)
+        payload = _rpc_error(client, mh, body, code)
+        if isinstance(body, list) or not isinstance(body.get("method"), str):
+            assert payload["id"] is None

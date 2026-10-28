@@ -37,6 +37,23 @@ class MCPAuthError(ValueError):
     pass
 
 
+class MCPArgumentError(ValueError):
+    """A tool call carried a missing or malformed argument (JSON-RPC -32602)."""
+
+
+def _required(arguments: dict[str, Any], key: str) -> Any:
+    if arguments.get(key) is None:
+        raise MCPArgumentError(f"Missing required argument: {key}")
+    return arguments[key]
+
+
+def _int_arg(arguments: dict[str, Any], key: str, default: int) -> int:
+    try:
+        return int(arguments.get(key) or default)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise MCPArgumentError(f"Argument {key} must be an integer") from exc
+
+
 class MCPService:
     """OVAEL's model-facing capability boundary.
 
@@ -310,7 +327,7 @@ class MCPService:
                 query=str(arguments.get("query") or ""),
                 subject_id=str(arguments.get("subject_id") or ""),
                 concept_ids=list(arguments.get("concept_ids") or []),
-                limit=max(1, min(10, int(arguments.get("limit") or 6))),
+                limit=max(1, min(10, _int_arg(arguments, "limit", 6))),
                 verified_only=True,
                 user_id=user_id,
                 course_id=arguments.get("course_id"),
@@ -362,8 +379,8 @@ class MCPService:
             }
         if name == "begin_teaching_session":
             req = LearningSessionStart(
-                subject_id=arguments["subject_id"],
-                concept_id=arguments["concept_id"],
+                subject_id=_required(arguments, "subject_id"),
+                concept_id=_required(arguments, "concept_id"),
                 course_id=arguments.get("course_id"),
                 goal=arguments.get("goal"),
                 mode=arguments.get("mode", "study"),
@@ -378,15 +395,15 @@ class MCPService:
                 numeric_value=arguments.get("numeric_value"),
                 code=arguments.get("code"),
                 confidence=arguments.get("confidence"),
-                hint_count=int(arguments.get("hint_count") or 0),
-                attempt_count=int(arguments.get("attempt_count") or 1),
+                hint_count=_int_arg(arguments, "hint_count", 0),
+                attempt_count=_int_arg(arguments, "attempt_count", 1),
                 response_seconds=arguments.get("response_seconds"),
             )
             result = self.teaching.turn(
                 user_id=user_id,
-                session_id=str(arguments["session_id"]),
+                session_id=str(_required(arguments, "session_id")),
                 turn=turn,
-                idempotency_key=str(arguments["idempotency_key"]),
+                idempotency_key=str(_required(arguments, "idempotency_key")),
             )
             delta = result.get("state_delta")
             if self.teaching.memory_mode == "local_first" and isinstance(delta, dict):
@@ -414,7 +431,7 @@ class MCPService:
             suggestion = str(arguments.get("suggestion") or "").strip()
             if not suggestion or len(suggestion) > 4000:
                 raise ValueError("Suggestion is empty or too long")
-            session = self.teaching.get(user_id=user_id, session_id=str(arguments["session_id"]))
+            session = self.teaching.get(user_id=user_id, session_id=str(_required(arguments, "session_id")))
             if session["status"] != "active":
                 raise ValueError("Teaching session is not active")
             suggestion_id = str(uuid4())
@@ -436,13 +453,13 @@ class MCPService:
                 "note": "The next OVAEL teaching plan may use this as untrusted advisory context; it cannot directly change mastery.",
             }
         if name == "handoff_to_ovael":
-            return self.create_handoff(user_id, str(arguments["session_id"]))
+            return self.create_handoff(user_id, str(_required(arguments, "session_id")))
         if name == "complete_external_session":
             return self.complete_external(
                 user_id=user_id,
-                session_id=str(arguments["session_id"]),
+                session_id=str(_required(arguments, "session_id")),
                 summary=str(arguments.get("summary") or "")[:8000],
-                idempotency_key=str(arguments["idempotency_key"]),
+                idempotency_key=str(_required(arguments, "idempotency_key")),
             )
         raise ValueError("Unknown MCP tool")
 

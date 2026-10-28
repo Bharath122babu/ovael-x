@@ -15,7 +15,7 @@ from fastapi import APIRouter, File, Header, HTTPException, Query, Request, Resp
 from pydantic import BaseModel, ConfigDict, Field
 
 from .auth import AuthError, AuthPrincipal
-from .mcp_server import DEFAULT_SCOPES, MCPAuthError
+from .mcp_server import DEFAULT_SCOPES, MCPArgumentError, MCPAuthError
 from .storage import UploadTooLarge
 from .proof_learning import _finite
 from .teaching import LearningSessionStart, LearningTurnInput
@@ -1494,9 +1494,18 @@ async def mcp_transport(request: Request) -> dict[str, Any]:
         body = await request.json()
     except Exception as exc:
         raise HTTPException(status_code=400, detail="Invalid JSON-RPC body") from exc
+    def rpc_error(code: int, message: str, rid: Any = None) -> dict[str, Any]:
+        return {"jsonrpc": "2.0", "id": rid, "error": {"code": code, "message": message}}
+
+    if not isinstance(body, dict) or not isinstance(body.get("method"), str):
+        return rpc_error(-32600, "Invalid JSON-RPC request")
     rpc_id = body.get("id")
-    method = body.get("method")
+    method = body["method"]
     params = body.get("params") or {}
+    if not isinstance(params, dict):
+        return rpc_error(-32602, "params must be an object", rpc_id)
+    if params.get("arguments") is not None and not isinstance(params["arguments"], dict):
+        return rpc_error(-32602, "arguments must be an object", rpc_id)
     try:
         if method == "server/discover":
             result = {
@@ -1555,8 +1564,12 @@ async def mcp_transport(request: Request) -> dict[str, Any]:
             metadata={"method": method},
         )
         return {"jsonrpc": "2.0", "id": rpc_id, "result": result}
+    except MCPArgumentError as exc:
+        return rpc_error(-32602, str(exc), rpc_id)
+    except (KeyError, TypeError, AttributeError):
+        return rpc_error(-32602, "Invalid params", rpc_id)
     except (ValueError, MCPAuthError) as exc:
-        return {"jsonrpc": "2.0", "id": rpc_id, "error": {"code": -32000, "message": str(exc)}}
+        return rpc_error(-32000, str(exc), rpc_id)
 
 # ---------------------------------------------------------------------------
 # Teacher/classroom, course graph and voice companion APIs
