@@ -9,6 +9,8 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
 
 PASSWORD="OVAEL-demo-2026!"
 ROOT=Path(__file__).resolve().parents[1]
+# File-based loaders do not add this script directory to the import path.
+sys.path.insert(0, str(ROOT / "scripts"))
 
 from seed_current_demo import seed_demo
 
