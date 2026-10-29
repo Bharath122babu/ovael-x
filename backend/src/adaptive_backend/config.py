@@ -117,6 +117,7 @@ class Settings:
     production: bool = False
     background_documents: bool = False
     live_models_enabled: bool = False
+    tutor_fallback_models: tuple[str, ...] = ()
     markdown_memory_enabled: bool = True
     graph_memory_enabled: bool = False
     agent_execution_enabled: bool = False
@@ -198,6 +199,7 @@ class Settings:
             production=_bool("OVAEL_PRODUCTION", False),
             background_documents=_bool("OVAEL_BACKGROUND_DOCUMENTS", False),
             live_models_enabled=_bool("OVAEL_LIVE_MODELS_ENABLED", False),
+            tutor_fallback_models=_csv("OVAEL_TUTOR_FALLBACK_MODELS")[:2],
             markdown_memory_enabled=_bool("OVAEL_MARKDOWN_MEMORY_ENABLED", True),
             graph_memory_enabled=_bool("OVAEL_GRAPH_MEMORY_ENABLED", False),
             agent_execution_enabled=_bool("OVAEL_AGENT_EXECUTION_ENABLED", False),

@@ -1,8 +1,8 @@
 # OVAEL-X backend
 
-The FastAPI backend for OVAEL-X (package `ovael-backend`, version 5.0.0). It contains the decision kernel, assessment engine, learner model, knowledge pipeline, authentication, and the MCP integration.
+The FastAPI backend for OVAEL-X (package `ovael-backend`, version 5.1.0). It serves personal courses, teaching sessions, assessment, learner evidence, private material, account access and MCP integrations.
 
-For the architecture, diagrams, and design principles, see the [project README](../README.md). For release verification and known limits, see [`RELEASE_AUDIT.md`](../RELEASE_AUDIT.md). For the decision-first design rationale, see [`ARCHITECTURE_DECISION_AI.md`](ARCHITECTURE_DECISION_AI.md).
+For the product journey and diagrams, see the [project README](../README.md). The [architecture reference](../docs/harness/ARCHITECTURE_REFERENCE.md) describes module boundaries, and the [harness guide](../README_HARNESS.md) explains execution authority.
 
 The API and durable worker share PostgreSQL in production. SQLite supports local use. Chat context inspection, the graded learner model and reviewed subject-harness profiles have separate ownership and memory boundaries. Operational migration, library promotion and restore procedures are in [OPERATIONS.md](../docs/implementation/OPERATIONS.md).
 
@@ -42,7 +42,7 @@ python -m compileall -q src scripts
 
 ## Demo
 
-`scripts/run_backend_demo.py` generates a synthetic demo database in `runtime/` and starts the backend on `127.0.0.1:8000`, using a random per-run signing secret. `scripts/ovael_demo.py --seed` creates the synthetic data, and `--benchmark` runs a scripted check of the main flows. Both are for local testing only.
+The normal API startup above creates no SDG learner account. Register through the frontend to start with an empty personal workspace; `ADAPTIVE_SEED_DEMO_DOMAINS=false` also disables built-in subject-pack initialization. `scripts/run_frontend_demo.py` is the separate version-2 populated demonstration, using `runtime/frontend-current-v2.db`. It is offline by default, creates source-backed courses and refuses unrecognized existing databases. See [demo fixtures](../docs/implementation/CURRENT_SDG.md).
 
 ## Configuration reference
 
@@ -100,6 +100,7 @@ All settings are read from environment variables by `Settings.from_env` in `src/
 | `OVAEL_MIMO_MODEL` | `mimo-v2.5` | Default provider model |
 | `OVAEL_MIMO_API_KEY` | unset | Provider key. The default provider stays inactive until this is set. |
 | `ADAPTIVE_TUTOR_URL`, `ADAPTIVE_TUTOR_MODEL`, `ADAPTIVE_TUTOR_API_KEY` | unset | Alternative OpenAI-compatible endpoint |
+| `OVAEL_TUTOR_FALLBACK_MODELS` | unset | Up to two comma-separated alternate tutor models on the same endpoint; each attempt shares the root budget |
 | `ADAPTIVE_LOCAL_MODEL_URL`, `ADAPTIVE_LOCAL_MODEL_API_KEY` | unset | Local model endpoint; preferred for bounded calls when set |
 | `ADAPTIVE_LOCAL_MODEL_NAME` | `Qwen3-1.7B` | Local model name |
 | `ADAPTIVE_SUPERVISOR_URL`, `ADAPTIVE_SUPERVISOR_MODEL`, `ADAPTIVE_SUPERVISOR_API_KEY` | unset | Separate model for validation and planning calls |

@@ -35,14 +35,7 @@ export function TurnCard({
                 markdown={
                   entry.text.startsWith("No verified teaching content is available")
                     ? "I need material for this topic to explain it. Add your notes, or choose a practice question."
-                    : entry.text.startsWith("AI explanation is unavailable")
-                      ? "From your course material:\n\n" +
-                        entry.text
-                          .split("\n\n")
-                          .slice(1)
-                          .join("\n\n")
-                          .replace(/^\[[A-Z_]+ \| (.+)\]$/gm, "*Source: $1*")
-                      : entry.text
+                    : entry.text
                 }
               />
               {entry.text.startsWith("No verified teaching content is available") && (

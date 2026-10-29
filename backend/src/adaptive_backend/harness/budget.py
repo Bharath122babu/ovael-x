@@ -79,6 +79,7 @@ class SemanticBudget:
             self._calls.append(
                 InferenceCall(label=label, route=route, granted=True, index=self._used)
             )
+            ACTIVE_BUDGET.set(self)
             return True
 
     def snapshot(self) -> dict[str, Any]:
@@ -102,6 +103,7 @@ class SemanticBudget:
 
 
 ACTIVE_ROOT: ContextVar[tuple | None] = ContextVar('ovael_inference_root', default=None)
+ACTIVE_BUDGET: ContextVar[SemanticBudget | None] = ContextVar('ovael_semantic_budget', default=None)
 
 
 class BudgetDenied(ValueError):

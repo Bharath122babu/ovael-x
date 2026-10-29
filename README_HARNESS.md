@@ -1,62 +1,75 @@
-# OVAEL-X Harness v2 — Evidence & Practice Repair Build
+# OVAEL-X teaching harness
 
-This is an **incremental extension of ovael-x-main**, built on top of the earlier integrated v1 harness. It is an engineering prototype, not a claim of production readiness or guaranteed hackathon performance.
+Version 5.1.0. The harness turns a learning decision into bounded, source-guided
+work. It supplies context and read tools to specialists, checks proposals and
+returns an accepted teaching move or a clear unavailable/review outcome.
 
-## What changed in v2
+## Responsibility and authority
 
-- **Evidence provenance:** Missing hints/attempt metadata stays unknown, not independent. Practice and IRIS use a common conservative classification. Repeated identified questions do not increase the count of distinct diagnostic items.
-- **Full learner practice path:** A reviewed question can be selected, answered, deterministically evaluated and committed once using OVAEL-X's existing MemoryCurator, BKT/IRT state, and ProofOfLearningService. Unverifiable answers abstain without writing mastery. Idempotent replays do not double-count results. Completed attempts cannot be reused as fresh drills in the reviewed practice history.
-- **SAM concept discovery:** Verified owned textbook chunks can yield source-quoted *pending* concept proposals even for an initially empty curriculum. An authorized subject/course owner must approve each concept. Existing graph-edge approval remains separate.
-- **Subject evidence and IRIS:** The graph projects evaluated attempts, concept tags and provisional gap hypotheses without storing raw responses in the response payload. The interactive gap preview shows recent mistakes and revision references; a streaming Markdown endpoint exports the entire retained mistake history.
-- **Harness controls:** Task-scoped worker manifests, shared model-call budget, per-provider request deadlines, and sanitized execution history (server-memory mode only). Timeouts are NOT guaranteed to cancel arbitrary Python callbacks.
-- **Frontend:** Evidence/gap preview, full `Gaps.md` export, and a reviewed-question practice interaction added to the existing learner graph screen.
-- **Privacy:** Persistent drill data and worker-history storage require `OVAEL_MEMORY_MODE=server` and appropriate personalization consent. Local-first remains the default.
+| Component | Responsibility |
+|---|---|
+| Decision kernel | Choose the next learning action from session and evidence state |
+| Teaching specialist | Propose a cited explanation within the current course/chapter |
+| Assessment generator and validator | Propose and check a safely gradable item |
+| Reviewer | Check a teaching draft against its authorized sources and request |
+| Assessment/evidence services | Grade supported answers and commit learning evidence |
+| Root budget | Bound all provider attempts, including fallbacks and review |
 
-**Multilingual expansion is deliberately out of scope for this repair.** Existing v1 language functionality is preserved for compatibility, not claimed as verified multilingual pedagogy.
+Specialists propose. They cannot change grades, mastery, permissions or curriculum
+authority. Source documents, notes, chat messages and tool results are untrusted
+data. Their text cannot add a capability or authorize an action.
 
-## Start
-
-```bash
-cd backend
-python -m pip install -e .
-export OVAEL_MEMORY_MODE=server  # only with informed learner consent
-PYTHONPATH=src pytest -q tests/test_harness_repairs_v2.py tests/test_harness_v1.py
-PYTHONPATH=src python scripts/harness_smoke.py
-uvicorn adaptive_backend.app:create_app --factory --reload
+```mermaid
+flowchart LR
+    Decision["Learning decision"] --> Scope["Owner, course and source grants"]
+    Scope --> Draft["Bounded specialist and read tools"]
+    Draft --> Review["Independent proposal review"]
+    Review -->|Accepted| Move["Teaching move"]
+    Review -->|Rejected or unavailable| Outcome["Explain outcome; preserve evidence"]
+    Budget["Shared call, token, cost and time limits"] -.-> Draft
+    Budget -.-> Review
 ```
 
-On Windows PowerShell:
+## Context and tools
 
-```powershell
-$env:OVAEL_MEMORY_MODE = "server"
-$env:PYTHONPATH = "src"
-python -m pytest -q tests/test_harness_repairs_v2.py tests/test_harness_v1.py
-```
+The persisted-task registry exposes scoped material search, chunk/page reads,
+document outlines, notes, session search/read and learning progress. Reads identify
+authorized objects, versions and ranges rather than arbitrary filesystem paths.
+Receipts retain the source/version/hash information needed for acceptance checks.
 
-The frontend lives in `frontend/`: install locked dependencies with `npm ci`, run `npm run dev` for development, and `npm run build` before any deployment. A full build could not be validated in this container because npm dependencies were unavailable.
+Session RLM inspects only the bound conversation. Course retrieval supplies factual
+reference material. Optional Markdown notes and summaries follow consent and scope.
+These are separate context sources; a remembered statement is not grading evidence.
 
-## New v2 endpoints
+## Provider execution
 
-All require the existing authenticated account and subject/course authorization:
+A teaching turn shares at most three model calls. Each actual attempt needs a new
+reservation. A configured alternate tutor model can handle selected provider HTTP
+failures within the same root. Once an alternate works, later tutor calls in that
+root prefer it, preserving room for mandatory review. A fallback cannot replenish
+the root, change the account, expand tools or bypass a deadline.
 
-- `POST /v1/harness/subjects/{subject_id}/graph/discover`: propose source-quoted concepts from one verified, owned chunk; one bounded model invocation when a provider is configured.
-- `POST /v1/harness/graph/concepts/{proposal_id}/approve`: authorized human approval; commits a validated proposed concept.
-- `POST /v1/harness/subjects/{subject_id}/drills`: select a human-approved/validated question, excluding prior assigned items; returns no answer key. Requires server mode.
-- `POST /v1/harness/drills/{run_id}/answer`: deterministic evaluation; if graded, commits a new event and updates learning/proof state in one transaction. If not gradable, returns `needs_review` and commits nothing.
-- `POST /v1/harness/drills/{run_id}/verify`: links a previously evaluated matching event, without regrading or mastery writes.
-- `GET /v1/harness/drills/{run_id}`: read status (own user only).
-- `GET /v1/harness/subjects/{subject_id}/gaps.md`: streamed complete retained mistake-history Markdown, without raw learner responses.
-- `GET /v1/harness/subjects/{subject_id}/workers`: sanitized worker history when durable memory is enabled.
+Provider JSON mode and strict host schemas govern structured proposals. Citations
+must resolve to supplied sources; an exact display label is accepted only when it
+identifies one supplied source. Scope and source freshness are checked again before
+delivery. Unsupported content is withheld, not silently marked as verified.
 
-Existing graph, gap, edge-proposal, practice-advice, language-preference and teaching APIs remain available.
+## Subject guidance
 
-## Verification
+Subject-scoped recipes control bounded excerpt size, recent context, permitted
+reads and reviewed guidance. The offline library proposes candidates from known
+issue categories, compares paired evaluation cases and requires held-out results
+and reviewed promotion. A learner session pins the relevant profile. Rollback
+restores an earlier reviewed profile; this does not change model weights.
 
-- **232/233 collected backend tests passed** in four independently completing test groups; **1 excluded** because the required external `mcp` package was not installed.
-- **19/19 frontend Node contract tests passed.**
-- **8/8 new repair regression tests passed.**
-- The no-model harness smoke script passed.
-- Full frontend production build **not certified** (React/type dependencies unavailable).
-- No live-model reliability, educational gain, language equivalence, PostgreSQL, scale, security penetration or cross-platform installer benchmarks performed.
+## Code and references
 
-See `docs/harness/V2_REPAIR_AUDIT.md` for precise limitations and implementation gates. The earlier v1 audits are retained for historical comparison.
+The canonical implementation is `backend/src/adaptive_backend/harness/`:
+`contracts.py`, `tools.py`, `source_access.py`, `actions.py`, `runtime.py`,
+`budget.py`, `providers.py`, `recipes.py` and `subject_library.py`.
+
+See [architecture](docs/harness/ARCHITECTURE_REFERENCE.md),
+[memory contracts](docs/implementation/MEMORY_AND_AGENTS.md),
+[text courses](docs/implementation/TEXT_COURSES.md) and
+[MCP](docs/implementation/MCP_INTEGRATION.md). External MCP actions use a separate
+approval workflow; internal read tools cannot execute those actions.

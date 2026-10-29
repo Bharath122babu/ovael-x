@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useCallback } from "react";
+import { lazy, Suspense, useEffect, useState, useRef, useCallback } from "react";
 import {
   BookOpen,
   ChevronDown,
@@ -16,12 +16,14 @@ import {
 } from "lucide-react";
 import { OvaelProvider, useOvael } from "../context/OvaelContext";
 import { TeachingProvider, useTeaching } from "../context/TeachingContext";
-import { LearnerWorkspace } from "./learner/LearnerWorkspace";
-import { TeacherWorkspace } from "./teacher/TeacherWorkspace";
+import { WorkspaceBoundary, WorkspaceLoading } from "./content/WorkspaceBoundary";
 import { PageTransition } from "./content/MotionPrimitives";
 import type { LearnerScreen, LearningLaunch } from "../types";
 import { AuthScreen } from "./auth/AuthScreen";
 import { safeStorage } from "../storage";
+
+const LearnerWorkspace = lazy(() => import("./learner/LearnerWorkspace").then(m => ({ default: m.LearnerWorkspace })));
+const TeacherWorkspace = lazy(() => import("./teacher/TeacherWorkspace").then(m => ({ default: m.TeacherWorkspace })));
 
 interface ScreenMeta {
   title: string;
@@ -382,6 +384,7 @@ function Product() {
               className={`nav-item ${screen === n.id ? "active" : ""}`}
               aria-current={screen === n.id ? "page" : undefined}
               aria-label={collapsed ? n.label : undefined}
+              title={n.label}
               data-tooltip={n.label}
               onClick={() => navigate(n.id)}
             >
@@ -393,17 +396,6 @@ function Product() {
             </button>
           ))}
         </nav>
-        <div className="nav-footer">
-          <span
-            className={`status-pill ${connection === "online" ? "stable" : "uncertain"}`}
-            title={`Connection: ${connection === "online" ? "Connected" : "Offline"}${collapsed ? " (v5.0)" : ""}`}
-            data-tooltip={collapsed ? (connection === "online" ? "Connected" : "Offline") : undefined}
-          >
-            <span className="status-dot" aria-hidden="true" />
-            <span className="status-label">{connection === "online" ? "Connected" : "Offline"}</span>
-          </span>
-          <span className="version-tag">v5.0</span>
-        </div>
       </aside>
       <div className={`app-body ${collapsed ? "sidebar-collapsed" : ""}`}>
         <header className="top-bar">
@@ -511,18 +503,22 @@ function Product() {
           </section>
         )}
         <main id="main-content">
-          {teacher && screen === "courses" ? (
-            <PageTransition key="teacher-workspace">
-              <TeacherWorkspace />
-            </PageTransition>
-          ) : (
-            <LearnerWorkspace
-              key={user.user_id}
-              screen={screen}
-              onNavigate={navigate}
-              learningLaunch={launch}
-            />
-          )}
+          <WorkspaceBoundary key={user.user_id}>
+            <Suspense fallback={<WorkspaceLoading />}>
+              {teacher && screen === "courses" ? (
+                <PageTransition key="teacher-workspace">
+                  <TeacherWorkspace />
+                </PageTransition>
+              ) : (
+                <LearnerWorkspace
+                  key={user.user_id}
+                  screen={screen}
+                  onNavigate={navigate}
+                  learningLaunch={launch}
+                />
+              )}
+            </Suspense>
+          </WorkspaceBoundary>
         </main>
       </div>
     </div>

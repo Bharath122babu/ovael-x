@@ -44,6 +44,25 @@ def create_course(client, auth, key='dbms'):
     return response.json()
 
 
+def test_explicit_mcq_practice_reaches_generation_from_lesson(runtime, monkeypatch):
+    services, client, user, auth = runtime
+    created = create_course(client, auth)
+    drain(services)
+    started = client.post('/v1/study-courses/' + created['course_id'] + '/start', headers=auth)
+    assert started.status_code == 200
+    frames = []
+    def capture(**kwargs):
+        frames.append(kwargs['frame'])
+        return None
+    monkeypatch.setattr(services.teaching.semantic, 'generate_assessment', capture)
+    result = client.post('/v1/learning/sessions/' + started.json()['teaching_session_id'] + '/turns',
+        headers={**auth, 'Idempotency-Key': 'explicit-mcq-check'},
+        json={'response': 'Give me one multiple-choice question about relational tables and rows', 'learner_intent': 'practice'})
+    assert result.status_code == 200
+    assert frames and frames[-1].semantic_requirement == 'assessment_generation'
+    assert frames[-1].context['requested_answer_type'] == 'mcq'
+
+
 @pytest.mark.parametrize('use_agents', [True, False])
 def test_personal_course_full_text_journey_and_resume(runtime, monkeypatch, use_agents):
     s, client, user, auth = runtime

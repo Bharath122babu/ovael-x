@@ -209,6 +209,8 @@ class SemanticCoprocessor:
             "\nGenerate exactly one original adaptive assessment item as JSON. "
             "It must test the requested concept, must not reveal its answer, "
             "and must have a verifiable answer key. Prefer transfer over recall."
+            " Honor requested_answer_type when supplied. For mcq, answer_key MUST be a JSON integer "
+            "with a zero-based index into options, never a quoted number or option letter."
         )
         system += self._approved_course_edges(course_id, frame.target_concept_id)
         payload = {
@@ -216,6 +218,7 @@ class SemanticCoprocessor:
             "concept": concept_name,
             "concept_id": frame.target_concept_id,
             "target_difficulty": round(frame.target_difficulty, 4),
+            "requested_answer_type": frame.context.get('requested_answer_type'),
             'evidence_dimension': frame.evidence_dimension,
             'verification_constraints': 'Transfer requires an unseen problem family and context. Retention requires a due independent attempt. A label alone cannot establish either.',
             "action": frame.action,

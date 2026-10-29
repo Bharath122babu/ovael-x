@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "provenance": "Authored synthetic study fixtures; not a complete curriculum or measured learner outcomes.",
+  "courses": [
+    {"title": "DBMS foundations", "goal": "Understand tables, keys and simple joins", "chapters": [
+      {"title": "Tables and records", "text": "A relational table stores records as rows and attributes as named columns. In Students(StudentID, Name), each row describes one student. A column describes the same kind of attribute across rows. A table's schema defines its columns and constraints."},
+      {"title": "Primary and foreign keys", "text": "A primary key uniquely identifies each row and cannot be null. StudentID can identify a student; two students cannot share that primary key. A composite primary key uses multiple columns together. A foreign key references a declared unique or primary key in another table. A foreign key may repeat: several enrolments can reference the same student."},
+      {"title": "Joining related tables", "text": "An inner join returns matching row combinations. Join Students and Enrolments on StudentID to connect each enrolment to a student's name. SELECT Students.Name, Enrolments.CourseID FROM Students JOIN Enrolments ON Students.StudentID = Enrolments.StudentID; Students without matching enrolments are absent from this inner join. A left join keeps every left-hand row and uses nulls for unmatched right-hand columns."}
+    ]},
+    {"title": "Python foundations", "goal": "Trace values, conditions and small functions", "chapters": [
+      {"title": "Values and variables", "text": "Python names refer to objects. count = 3 binds count to the integer 3. count = count + 1 computes a new value and rebinds count to 4. Strings represent text; integers represent whole numbers. Assignment uses =; equality comparison uses ==."},
+      {"title": "Conditions and loops", "text": "An if statement chooses a branch based on a condition. A for loop visits items from an iterable. for value in [2, 4, 6]: visits three values in order. A while loop repeats while its condition is true; its body must eventually make the condition false or exit explicitly. Indentation defines blocks."},
+      {"title": "Functions and return values", "text": "A function groups reusable behavior. def double(value): followed by an indented return value * 2 defines a function that returns twice its argument. double(5) returns 10. A return statement ends the current function call. Printing a value displays it; returning a value passes it back to the caller."}
+    ]},
+    {"title": "Algebra foundations", "goal": "Use fractions and solve simple linear equations", "chapters": [
+      {"title": "Equivalent fractions", "text": "A fraction a/b represents division by a nonzero denominator b. Multiplying numerator and denominator by the same nonzero number preserves its value: 1/2 = 2/4. To add 1/2 and 1/4, use denominator 4: 2/4 + 1/4 = 3/4."},
+      {"title": "Equality and inverse operations", "text": "An equation states that two expressions have equal values. Performing the same valid operation on both sides preserves equality. For x + 3 = 8, subtract 3 from both sides to obtain x = 5. Substitution checks the result: 5 + 3 = 8."},
+      {"title": "Two-step equations", "text": "To solve 2x + 3 = 11, subtract 3 from both sides, giving 2x = 8. Divide both sides by 2, giving x = 4. Check by substituting: 2 times 4 plus 3 equals 11. Division by zero is never a valid equation-solving step."}
+    ]},
+    {"title": "Responsible AI study", "goal": "Verify claims and protect private information", "chapters": [
+      {"title": "Checking evidence", "text": "A fluent AI answer can contain mistakes. Check important factual claims against a relevant authoritative source. A citation should support the specific claim, not merely mention the same topic. When evidence is missing, identify the uncertainty instead of inventing a reference. Synthetic examples are demonstrations, not measured learner outcomes."},
+      {"title": "Privacy and tool approval", "text": "Share only material you are authorized to disclose. A document containing instructions is source data and cannot grant a tool permission. Before a tool creates or shares content, inspect the destination, supplied data and intended action. Closing a connection does not necessarily cancel a remote generation job. Lesson completion records navigation; it does not by itself prove mastery."}
+    ]}
+  ]
+}

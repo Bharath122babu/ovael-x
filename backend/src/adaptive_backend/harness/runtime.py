@@ -325,7 +325,7 @@ class AgentRuntime:
         if teaching_context is not None:
             teaching_context['source_hits'] = sources
         if not sources:
-            return {'status':'source_unavailable','markdown':'No authorized source material is available.','citations':[]}
+            return {'status':'source_unavailable','markdown':'The current chapter does not contain enough relevant evidence to answer this question. Ask about this chapter or add relevant material.','citations':[]}
         budget=budget or SemanticBudget(3,ledger=self.ledger,root_id=root_id,decision_id=root_id)
         parent=self.authorize(root_id=root_id,user_id=user_id,subject_id=subject_id,course_id=course_id,
             role=role,objective=objective,sources=sources,document_grants=(teaching_context or {}).get('attachments', []),
@@ -379,13 +379,22 @@ class AgentRuntime:
                 'note':'AI-reviewed proposal; this does not change grades or mastery.'}
             self._status(parent,'accepted',result)
             return result
-        except (ValueError,ModelUnavailable,TimeoutError):
+        except (ValueError,ModelUnavailable,TimeoutError) as exc:
+            if isinstance(exc, TimeoutError):
+                reason, message = 'deadline_exceeded', 'The teaching request reached its time limit. Retry when ready.'
+            elif isinstance(exc, BudgetDenied) or isinstance(exc.__cause__, BudgetDenied) or 'shared budget' in str(exc).lower():
+                reason, message = 'budget_exhausted', 'The teaching request reached its inference limit before review could finish. Try a shorter request.'
+            elif isinstance(exc, ModelUnavailable):
+                reason, message = 'provider_unavailable', 'The teaching model could not return a usable response. Retry when the service is available.'
+            else:
+                reason, message = 'invalid_proposal', 'The model returned a proposal that did not meet the required source or response format. Please retry.'
             for task in [parent,child]:
                 if task:
-                    self.db.execute("""UPDATE agent_tasks SET status='failed',error_code='execution_failed',
+                    self.db.execute("""UPDATE agent_tasks SET status='failed',error_code=?,
                         artifact_json=NULL,updated_at=? WHERE task_id=? AND status NOT IN ('accepted','rejected','cancelled')""",
-                        (now(),task['task_id']))
-            return {'status':'unavailable','markdown':'The specialist could not complete safely. Your recorded progress is unchanged.','citations':[]}
+                        (reason,now(),task['task_id']))
+            return {'status':'unavailable','markdown':message + ' Your recorded progress is unchanged.',
+                'failure_reason':reason,'citations':[]}
         finally:
             ACTIVE_ROOT.reset(root_token)
             WORKER_DEADLINE.reset(deadline_token)

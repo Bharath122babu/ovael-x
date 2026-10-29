@@ -7,7 +7,7 @@ where = ["src"]
 
 [project]
 name = "ovael-backend"
-version = "5.0.0"
+version = "5.1.0"
 description = "OVAEL deterministic Decision Kernel backend with hard per-turn semantic budgets and bounded AI escalation"
 requires-python = ">=3.11"
 dependencies = [

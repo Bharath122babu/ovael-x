@@ -1,4 +1,4 @@
-/* Contract tests for the smoke-test fixes: open lesson, upload progress, login video. */
+/* Contract tests for the smoke-test fixes: open lesson, upload progress. */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -22,12 +22,4 @@ test("a long material upload explains what it is doing", () => {
   assert.match(zone, /useElapsedSeconds/);
   assert.match(zone, /role="status" aria-live="polite"/);
   assert.match(zone, /matching them to a subject/);
-});
-
-test("the login background video is deferred and skipped on constrained devices", () => {
-  const auth = read("components/auth/AuthScreen.tsx");
-  assert.match(auth, /preload="none"/);
-  assert.match(auth, /videoReady && !videoFailed/);
-  assert.match(auth, /requestIdleCallback/);
-  assert.match(auth, /saveData/);
 });

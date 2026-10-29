@@ -1361,12 +1361,8 @@
 }
 
 @media (max-width: 1050px) {
-  .side-rail {
-    width: 218px;
-  }
-  .app-body {
-    width: calc(100% - 218px);
-    margin-left: 218px;
+  .app-frame.sidebar-expanded {
+    --navigation-width: 218px;
   }
   .page {
     width: 100%;
@@ -1380,6 +1376,9 @@
 }
 
 @media (max-width: 760px) {
+  .app-frame {
+    display: block;
+  }
   body {
     font-size: 14px;
   }

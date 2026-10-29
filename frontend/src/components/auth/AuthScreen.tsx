@@ -83,7 +83,7 @@ export function AuthScreen({
   password: controlledPassword,
   recoveryMessage,
   backendOnline,
-  versionLabel = "SYS.ACCESS // OVAEL-X CORE · ARGON2ID ENCRYPTED · LOCAL-FIRST",
+  versionLabel = "OVAEL-X · YOUR LEARNING WORKSPACE",
 }: AuthScreenProps) {
   const prefersReduced = usePrefersReducedMotion();
   const effectiveOnline = backendOnline !== undefined ? backendOnline : connection === "online";
@@ -132,48 +132,6 @@ export function AuthScreen({
   const usernameInputRef = useRef<HTMLInputElement>(null);
   const passwordInputRef = useRef<HTMLInputElement>(null);
   const recoveryKeyInputRef = useRef<HTMLInputElement>(null);
-
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [videoFailed, setVideoFailed] = useState(false);
-  const [videoReady, setVideoReady] = useState(false);
-
-  // The poster already paints the backdrop; fetch the 3.5 MB video only when the
-  // page is idle and the connection and screen can afford it.
-  useEffect(() => {
-    const connection = (navigator as Navigator & {
-      connection?: { saveData?: boolean; effectiveType?: string };
-    }).connection;
-    if (
-      prefersReduced ||
-      window.innerWidth < 640 ||
-      connection?.saveData ||
-      ["slow-2g", "2g"].includes(connection?.effectiveType ?? "")
-    )
-      return;
-    const show = () => setVideoReady(true);
-    if (typeof window.requestIdleCallback === "function") {
-      const id = window.requestIdleCallback(show, { timeout: 2000 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const timer = window.setTimeout(show, 1500);
-    return () => window.clearTimeout(timer);
-  }, [prefersReduced]);
-
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-
-    if (prefersReduced) {
-      video.pause();
-    } else {
-      const playPromise = video.play();
-      if (playPromise !== undefined) {
-        playPromise.catch(() => {
-          // Handled gracefully by fallback
-        });
-      }
-    }
-  }, [prefersReduced, videoReady]);
 
   useEffect(() => {
     const remembered = safeStorage.getItem("ovael_remembered_username");
@@ -559,25 +517,8 @@ export function AuthScreen({
       data-theme="light"
       id="main-content"
     >
-      {/* Background Video Layer with subtle white wash */}
+      {/* CSS backdrop needs no image or video download before sign-in. */}
       <div className="ovael-auth-video-backdrop" aria-hidden="true">
-        {videoReady && !videoFailed && (
-          <video
-            ref={videoRef}
-            className="ovael-auth-video-element"
-            autoPlay={!prefersReduced}
-            muted
-            loop
-            playsInline
-            preload="none"
-            poster="/videos/login-background-poster.jpg"
-            aria-hidden="true"
-            tabIndex={-1}
-            onError={() => setVideoFailed(true)}
-          >
-            <source src="/videos/login-background.mp4" type="video/mp4" />
-          </video>
-        )}
         <div className="ovael-auth-video-wash" aria-hidden="true" />
       </div>
 
