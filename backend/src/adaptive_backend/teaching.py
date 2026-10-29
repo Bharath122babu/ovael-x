@@ -716,6 +716,14 @@ class TeachingService:
             context['session_memory'] = memory_context(self.db, content_user_id, memory_row, query,
                 enabled=self.models.settings.rlm_enabled)
         frame = frame.model_copy(update={'context': context})
+        if learner_intent == 'practice':
+            # Explicit practice must reach item generation even when the current
+            # lesson phase would otherwise select an explanation.
+            import re
+            if re.search(r'\bmcq\b|multiple[ -]choice', query, re.IGNORECASE):
+                context['requested_answer_type'] = 'mcq'
+            frame = frame.model_copy(update={'action': 'practice', 'semantic_requirement': 'assessment_generation',
+                'model_call_budget': max(2, frame.model_call_budget), 'context': context})
         if teaching_session_id and frame.semantic_requirement == 'deep_research':
             # Chat RLM inspects this conversation. Source RAG remains separate;
             # automatic system-wide research must not consume its read budget.
@@ -779,7 +787,9 @@ class TeachingService:
             plan.context['delivered_read_manifest'] = result.get('read_manifest', [])
             return WorkerOutcome(value=(result['markdown'],'generated' if result['status']=='reviewed_proposal' else 'unavailable'),trace={
                 'task_id':result.get('task_id'),'review_task_id':result.get('review_task_id'),
-                'status':result['status'],'budget':root.snapshot()})
+                'status':result['status'],'failure_reason':result.get('failure_reason') or
+                    (result['status'] if result['status'] != 'reviewed_proposal' else None),
+                'budget':root.snapshot()})
         manifest = self.harness.manifest(
             role=role, user_id=user_id, subject_id=subject_id,
             concept_id=plan.target_concept_id, decision_id=plan.decision_id,

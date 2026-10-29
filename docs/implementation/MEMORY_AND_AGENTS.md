@@ -1,6 +1,6 @@
 # Memory and execution contracts
 
-Implemented on 22 October 2026. See the [approved plan](../PRODUCTION_MULTI_AGENT_PLAN.md) for intent and [status](STATUS.md) for measured limits.
+OVAEL-X 5.1 separates current-chat context, assessed learner evidence and optional persistent notes. This guide describes their ownership, consent and execution contracts. See the [architecture](../harness/ARCHITECTURE_REFERENCE.md) for their runtime relationships.
 
 ## Authority and storage
 
@@ -28,12 +28,12 @@ The existing XHarness owns a closed role dispatcher. There is no general model-c
 
 | Role | Allowed capability names | Result |
 | --- | --- | --- |
-| Teaching | retrieve, read_memory, request_review | Cited explanation proposal |
-| Assessment draft | retrieve, request_review | Ungraded proposal; no automatic bank publication |
-| Material | retrieve, request_review | Source-based proposal; extraction uses the separate parser pipeline |
-| Reviewer | retrieve | Typed accept/reject findings |
+| Teaching | Scoped material reads; session reads when bound; consented note/memory/progress reads where permitted | Cited explanation proposal |
+| Assessment draft | Scoped material list, outline, search and read | Ungraded proposal; no automatic bank publication |
+| Material | Scoped material list, outline, search and read | Source-based proposal; extraction uses the separate parser pipeline |
+| Reviewer | Scoped material reads and bound-session reads | Typed accept/reject findings |
 
-Teaching uses only accepted derived summaries in its narrative capsule; learner notes are not automatically promoted into policy. Every role receives bounded authorized excerpts. Source text, objectives, memory and other agent messages are data. The dispatcher, schemas and access checks determine capabilities independently of model text.
+Teaching uses bounded authorized excerpts and current-session context; optional persistent notes and summaries follow their consent and scope contracts. Learner notes are not promoted into policy. Source text, objectives, memory and other agent messages are data. The dispatcher, schemas and access checks determine capabilities independently of model text.
 
 Root tasks bind identity, scope, objective, source IDs, curriculum/source fingerprint and memory generation. Deadlines and call/token/currency bounds are joined through their durable root. A scheduler can authorize one reviewer child at depth one; children cannot expand identity, course, root or source IDs. Parent and reviewer share the root budget. Final acceptance revalidates scope, cancellation and source/curriculum versions under database locks. AI review is a check, not a guarantee of factual correctness.
 
@@ -47,4 +47,4 @@ Each model HTTP request needs a new durable reservation. Roots allow at most thr
 
 Live turns default to 45 seconds, background jobs to 120 seconds. Managed text HTTP requests have a total deadline, response byte cap and no redirects. Background document parsing uses a trusted child process with process-tree cancellation and Linux resource limits; media parsing permits only file/pipe protocols. These controls do not make arbitrary uploaded code safe to execute. Production local code execution is disabled.
 
-Production configuration disables live model spending by default. Tests use fakes and a loopback fake HTTP provider. Real provider quality, cost, multilingual behavior and failure characteristics remain release gates. Remote vision, STT and TTS are blocked in production until modality-specific budgeting is validated; local OCR is packaged.
+Production configuration disables live model spending by default. Configure provider access and conservative spending limits before enabling it. Every fallback attempt reserves a fresh semantic and durable slot. Tutor calls within a root prefer a fallback that has already succeeded, while review and the three-call ceiling remain in force. Remote vision, STT and TTS are blocked in production until modality-specific budgeting is supported; local OCR uses its configured runtime.

@@ -10,8 +10,12 @@ import time
 from dataclasses import dataclass
 from typing import Any, Literal
 from threading import Lock
+from contextvars import ContextVar
+from collections import OrderedDict
 from ..config import Settings
 from .contracts import time_left
+
+JSON_RESPONSE = ContextVar('ovael_provider_json_response', default=False)
 
 
 async def _request(endpoint,headers,body,seconds):
@@ -67,6 +71,7 @@ class ModelGateway:
         self._circuit_lock = Lock()
         self._consecutive_failures = 0
         self._circuit_open_until = 0.0
+        self._root_routes = OrderedDict()
 
     def _circuit_check(self) -> None:
         with self._circuit_lock:
@@ -163,13 +168,14 @@ class ModelGateway:
         max_tokens: int = 1200,
         temperature: float = 0.1,
     ) -> dict[str, Any]:
-        reply = self.route_chat(
-            route,
-            system=system,
-            user=json.dumps(payload, ensure_ascii=False),
-            temperature=temperature,
-            max_tokens=max_tokens,
-        )
+        token = JSON_RESPONSE.set(True)
+        try:
+            reply = self.route_chat(
+                route, system=system, user=json.dumps(payload, ensure_ascii=False),
+                temperature=temperature, max_tokens=max_tokens,
+            )
+        finally:
+            JSON_RESPONSE.reset(token)
         parsed = self._extract_json(reply.text)
         if not isinstance(parsed, dict):
             raise ModelUnavailable(f"{route} model did not return a JSON object")
@@ -189,16 +195,45 @@ class ModelGateway:
             )
         if not (self.settings.tutor_url and self.settings.tutor_model):
             raise ModelUnavailable("Tutor API endpoint is not configured")
-        return self._chat(
-            base_url=self.settings.tutor_url,
-            api_key=self.settings.tutor_api_key,
-            model=self.settings.tutor_model,
-            system=system,
-            user=user,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            provider="tutor_api",
-        )
+        candidates = list(dict.fromkeys((self.settings.tutor_model, *self.settings.tutor_fallback_models[:2])))
+        from .budget import ACTIVE_ROOT, ACTIVE_BUDGET
+        active = ACTIVE_ROOT.get()
+        route_key = (id(active[0]), active[1], self.settings.tutor_url, tuple(candidates)) if active else None
+        with self._circuit_lock:
+            preferred = self._root_routes.get(route_key)
+        if preferred in candidates:
+            candidates.remove(preferred)
+            candidates.insert(0, preferred)
+        for index, candidate in enumerate(candidates):
+            if index and active:
+                budget = ACTIVE_BUDGET.get()
+                root = budget
+                while root is not None and root._parent is not None:
+                    root = root._parent
+                if (root is None or (root.ledger, root.root_id) != active
+                        or not budget.take('provider.fallback', route='generation')):
+                    raise ModelUnavailable('No shared budget remains for a fallback request')
+            try:
+                # Each attempt enters _chat and reserves another root-ledger call.
+                # Budget/deadline, authentication and invalid-output failures stop.
+                reply = self._chat(
+                    base_url=self.settings.tutor_url, api_key=self.settings.tutor_api_key,
+                    model=candidate, system=system, user=user, temperature=temperature,
+                    max_tokens=max_tokens, provider="tutor_api",
+                )
+                if route_key:
+                    with self._circuit_lock:
+                        self._root_routes[route_key] = candidate
+                        self._root_routes.move_to_end(route_key)
+                        if len(self._root_routes) > 256:
+                            self._root_routes.popitem(last=False)
+                return reply
+            except ModelUnavailable as exc:
+                cause = exc.__cause__
+                retryable = isinstance(cause, httpx.HTTPStatusError) and cause.response.status_code in {404, 429, 500, 502, 503, 504}
+                if not retryable or index == len(candidates) - 1:
+                    raise
+        raise ModelUnavailable('No configured tutor model is available')
 
     def local_chat(
         self,
@@ -310,6 +345,8 @@ class ModelGateway:
             "temperature": max(0.0, min(2.0, temperature)),
             "max_completion_tokens": max_tokens,
         }
+        if JSON_RESPONSE.get():
+            body['response_format'] = {'type': 'json_object'}
         if provider != "xiaomi_mimo":
             body["max_tokens"] = body.pop("max_completion_tokens")
 
@@ -363,7 +400,7 @@ class ModelGateway:
         base = base_url.rstrip("/")
         if base.endswith("/chat/completions"):
             return base
-        if base.endswith("/api/v1") or base.endswith("/v1"):
+        if base.endswith(("/api/v1", "/v1", "/v1beta/openai")):
             return f"{base}/{path}"
         return f"{base}/v1/{path}"
 

@@ -1,8 +1,8 @@
 # On-demand education tools through MCP
 
-Implemented 23 October 2026. The user authorized completion of the generic integration and chose **configure providers later**. No real ChatGPT/Google account, browser cookie, paid generation job or external MCP provider was configured or called during verification.
+OVAEL-X connects learning requests to operator-configured MCP services. The learner describes an outcome; the backend selects a permitted service/tool and prepares schema-bound arguments. The frontend previews the action for approval, shows its status and can import returned text as study material. Manual selection is available under Advanced.
 
-**Automatic-selection update:** the learner now describes the desired outcome without choosing a server, tool or JSON arguments. The backend chooses from operator-reviewed services. Manual discovery/selection is retained under Advanced. The supplied `harness2-main.zip` was reviewed as reference material, not installed or executed; see [the Harness² review](../reviews/2026-10-23-harness/HARNESS2_AND_AUTOMATIC_SELECTION.md).
+Providers are configured separately. A Gemini text-model key does not authenticate a NotebookLM account. No external service is connected just because its name appears in an example.
 
 ## How it works
 
@@ -82,10 +82,8 @@ Google documents video overviews in its Notebook product and preview Enterprise 
 
 OVAEL also exposes its existing `/mcp/` server so external clients can access eight scoped learning tools with revocable, expiring access grants. Keeping that HTTP route available does not hold an outbound connection open. The Connections screen now calls these **access grants**, not active connections. Inbound authorization, context expiry, source ownership and evidence validation remain enforced by `MCPService` and its official protocol adapter. A client-specific OAuth integration may still be required; do not assume every client accepts the displayed bearer configuration.
 
-## Code ownership and verification
+## Code ownership
 
-The five canonical harness modules are `harness/contracts.py`, `tools.py`, `runtime.py`, `budget.py` and `providers.py`. Eight old flat paths are explicit compatibility imports only. Application callers use the canonical owners; ContextVars and ledgers retain a single identity. Internal persisted specialists now use the registry for `materials.search`, `materials.read`, `memory.read` and `learning.read_progress`. Files are addressed through authorized source IDs rather than arbitrary paths. These read capabilities cannot invoke remote MCP writes or commit learner evidence.
+The canonical harness modules own internal contracts, scoped read tools, runtime, budgets and provider dispatch. Internal reads address authorized objects, never arbitrary filesystem paths. External MCP writes use the separate MCP API/workflow/client and exact-action approval; internal specialists cannot invoke them as a shortcut.
 
-The earlier trusted callback wrapper remains trusted application code, not a sandbox for arbitrary Python. Whole-project domain rearrangement, richer assessment contracts and autonomous recipe improvement are separate work; this generic MCP integration does not claim to implement those planned stages. Python 3.15 remains an isolated experiment.
-
-Regression evidence is recorded in [integration verification](../reviews/2026-10-23-harness/INTEGRATION_VERIFICATION.json). Local synthetic tests do not certify real provider quality, costs, video generation or a public production launch.
+The native local test server may use loopback HTTP. Public production endpoints require HTTPS, reviewed policies and destination restrictions. A personal NotebookLM session must be isolated to its operator; shared demo credentials must not expose it to other learners.

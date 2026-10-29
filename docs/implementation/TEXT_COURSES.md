@@ -1,6 +1,17 @@
 # Text-first personal courses
 
-This backend flow accepts pasted learning material and a learning goal. A teacher account is unnecessary. It reuses private course ownership, document ingestion, source citations, reviewed teaching specialists, session memory and lesson controls. No speech or frontend integration is included.
+Personal text courses accept pasted learning material and a learning goal without a teacher account. In Courses, choose Paste material, review the chapters, create the course and start or resume it. Learn shows chapter position, explanations, questions, practice and explicit advancement. The API reuses private ownership, document ingestion, source citations, reviewed teaching specialists and session memory. Teaching is text-first; a live provider is needed for generated lessons.
+
+```mermaid
+flowchart LR
+    Paste["Paste material and goal"] --> Preview["Review and edit chapters"]
+    Preview --> Create["Create private course with retry identity"]
+    Create --> Source["Process versioned chapter source"]
+    Source --> Session["Start or resume saved lesson"]
+    Session --> Chapter["Teach and practise current chapter"]
+    Chapter --> Advance["Explicit revision-checked advance"]
+    Advance --> Chapter
+```
 
 ## Plan and create
 

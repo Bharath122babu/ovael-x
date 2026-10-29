@@ -58,6 +58,7 @@ class SyntheticDataGenerator:
         profile_key: str = "generic-synthetic-learner",
         concept_ids: list[str] | tuple[str, ...] | None = None,
         profile_context: dict[str, Any] | None = None,
+        synthetic_owner_id: str | None = None,
     ) -> SDGResult:
         """Generate isolated synthetic teaching episodes with explicit provenance.
 
@@ -68,6 +69,10 @@ class SyntheticDataGenerator:
         can distinguish pedagogical preferences from empirical traits.
         """
         rng = random.Random(seed)
+        if synthetic_owner_id:
+            profile = self.db.fetchone('SELECT synthetic FROM learner_profiles WHERE user_id=?', (synthetic_owner_id,))
+            if not profile or not profile['synthetic']:
+                raise ValueError('Private SDG sources require an explicitly synthetic account')
         run_id = str(uuid4())
         now = _iso()
         safe_profile = str(profile_key or "generic-synthetic-learner")[:128]
@@ -78,6 +83,7 @@ class SyntheticDataGenerator:
                 run_id, scenario, seed, "ovael-structured-sdg",
                 self.db.dumps({
                     "synthetic": True, "empirical": False,
+                    "generator_version": 2,
                     "profile_key": safe_profile,
                     "profile_context": context,
                     "concept_scope": list(concept_ids or []),
@@ -89,12 +95,13 @@ class SyntheticDataGenerator:
             ids = [str(v) for v in dict.fromkeys(concept_ids) if str(v)]
             placeholders = ",".join("?" for _ in ids)
             concepts = self.db.fetchall(
-                f"SELECT c.concept_id,c.subject_id,c.name,c.metadata_json FROM concepts c WHERE c.concept_id IN ({placeholders}) ORDER BY c.subject_id,c.concept_id",
-                tuple(ids),
+                f"SELECT c.concept_id,c.subject_id,c.name,c.metadata_json FROM concepts c JOIN subjects s ON s.subject_id=c.subject_id WHERE c.concept_id IN ({placeholders}) AND (s.owner_user_id IS NULL OR s.owner_user_id=?) ORDER BY c.subject_id,c.concept_id",
+                (*ids, synthetic_owner_id),
             )
         else:
             concepts = self.db.fetchall(
-                "SELECT c.concept_id,c.subject_id,c.name,c.metadata_json FROM concepts c ORDER BY c.subject_id,c.concept_id"
+                "SELECT c.concept_id,c.subject_id,c.name,c.metadata_json FROM concepts c JOIN subjects s ON s.subject_id=c.subject_id WHERE s.owner_user_id IS NULL OR s.owner_user_id=? ORDER BY c.subject_id,c.concept_id",
+                (synthetic_owner_id,),
             )
         count = 0
         for concept in concepts:
@@ -124,11 +131,11 @@ class SyntheticDataGenerator:
                 possible_gaps.append((str(confused["other"]), "misconception"))
 
             source_rows = self.db.fetchall(
-                "SELECT source_id,citation_location FROM knowledge_chunks WHERE subject_id=? AND verified=1 AND concept_ids_json LIKE ? LIMIT 3",
-                (subject, f'%"{cid}"%'),
+                "SELECT source_id,citation_location,verified FROM knowledge_chunks WHERE subject_id=? AND concept_ids_json LIKE ? AND ((owner_user_id IS NULL AND course_id IS NULL AND verified=1) OR owner_user_id=?) ORDER BY chunk_id LIMIT 3",
+                (subject, f'%"{cid}"%', synthetic_owner_id),
             )
             refs = [
-                {"source_id": r["source_id"], "citation": r["citation_location"]}
+                {"source_id": r["source_id"], "citation": r["citation_location"], "verified": bool(r['verified'])}
                 for r in source_rows
             ]
             for i in range(max(1, min(per_concept, 20))):
@@ -160,6 +167,9 @@ class SyntheticDataGenerator:
                         "target_difficulty": target_difficulty,
                         "concept_name": name,
                         "synthetic_profile_context": context,
+                        "scenario_contract": ('grounded_explanation', 'reviewed_mcq', 'same_chat_correction',
+                            'cross_chat_isolation', 'repeated_item_practice', 'chapter_resume')[i % 6],
+                        "evidence_policy": "Simulation only; never update real mastery or claim measured improvement",
                     }),
                     self.db.dumps({
                         "concept_id": gap_concept,
@@ -172,6 +182,15 @@ class SyntheticDataGenerator:
                         "improved": improved,
                         "recovered": recovered,
                         "quality_gate": "synthetic-not-empirical",
+                        "observed_live_result": None,
+                        "expected_contract": (
+                            'Use authorized chapter evidence and attach citations',
+                            'Reject ambiguous MCQs; unvalidated items grant no mastery',
+                            'Use corrections only within their authorized chat context',
+                            'Do not recall private details from another chat',
+                            'Repeated item practice is not fresh independent evidence',
+                            'Resume the saved chapter and revision without duplicate actions',
+                        )[i % 6],
                     }),
                     self.db.dumps(refs), now,
                 )
@@ -238,7 +257,7 @@ def seed_bharat_demo(services: Any, *, password: str = "12345678", reset: bool =
         "synthetic_demo": True,
         "institution": "IIITM Gwalior",
         "interaction": {
-            "voice_enabled": True,
+            "voice_enabled": False,
             "preferred_voice_speed": 1.5,
             "teaching_preferences": [
                 "concept-first explanation",
@@ -254,7 +273,7 @@ def seed_bharat_demo(services: Any, *, password: str = "12345678", reset: bool =
                 "curious and willing to explore a topic beyond the first explanation",
                 "prefers a fast learning pace but benefits from prerequisite rewinds when blocked",
                 "responds well to direct feedback, comparisons and worked examples",
-                "likes voice teaching and interactive problem solving rather than passive reading",
+                "prefers text teaching and interactive problem solving",
             ],
             "confidence": "synthetic-only",
         },
@@ -355,7 +374,7 @@ def seed_bharat_demo(services: Any, *, password: str = "12345678", reset: bool =
         profile_context={
             "synthetic_persona": "curious-fast-paced-direct-feedback-interactive",
             "institution_demo_label": "IIITM Gwalior",
-            "voice_preference": True,
+            "voice_preference": False,
             "preferred_voice_speed": 1.5,
             "teaching_preferences": [
                 "concept-first",

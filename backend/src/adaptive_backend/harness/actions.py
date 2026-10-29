@@ -19,6 +19,21 @@ class ActionBatch(BaseModel):
     tool_calls: list[ReadAction] = Field(min_length=1, max_length=4)
 
 
+def canonical_citations(citations, sources):
+    """Resolve exact, unique display labels only; chunk access is still rechecked."""
+    ids = {source['id'] for source in sources}
+    resolved = []
+    for citation in citations:
+        matches = {source['id'] for source in sources if source.get('citation') == citation}
+        if citation in ids:
+            resolved.append(citation)
+        elif len(matches) == 1:
+            resolved.append(next(iter(matches)))
+        else:
+            raise ValueError('Citation is unknown or ambiguous')
+    return resolved
+
+
 def bounded_payload(system, payload, limit):
     """Fit optional context before dispatch; preserve policy and read evidence."""
     payload = dict(payload)
@@ -74,7 +89,14 @@ def propose(runtime, task, budget, payload):
         raw = runtime._call(task, budget, system,
             {**payload, 'read_tools': catalog, 'tool_results_untrusted': outputs})
         if 'tool_calls' not in raw:
-            return Draft.model_validate(raw), outputs, receipts
+            draft = Draft.model_validate(raw)
+            # Tool-returned IDs are validated by the runtime's scoped chunk reader.
+            if any(c in {s.get('citation') for s in payload.get('sources', [])} for c in draft.citations):
+                labels = {s.get('citation') for s in payload['sources']}
+                draft = draft.model_copy(update={'citations': [
+                    canonical_citations([c], payload['sources'])[0] if c in labels else c
+                    for c in draft.citations]})
+            return draft, outputs, receipts
         actions = ActionBatch.model_validate(raw)
         if budget.remaining < 2:
             raise BudgetDenied('A read round cannot bypass the mandatory final review')
