@@ -1,6 +1,7 @@
 from dataclasses import replace
 from datetime import datetime, timezone
 import importlib.util
+import json
 from pathlib import Path
 from threading import Event, Thread
 from uuid import uuid4
@@ -107,29 +108,35 @@ def test_fresh_synthetic_seed_is_complete_and_rerun_preserves_work(tmp_path,sett
     module.seed_demo(path)
     with sqlite3.connect(path) as conn:
         uid=conn.execute("SELECT user_id FROM users WHERE username='Bharat'").fetchone()[0]
-        assert conn.execute('SELECT COUNT(*) FROM courses WHERE owner_user_id=?',(uid,)).fetchone()[0]==5
-        assert conn.execute('SELECT COUNT(*) FROM teaching_sessions WHERE owner_user_id=?',(uid,)).fetchone()[0]==4
-        assert conn.execute("SELECT COUNT(*) FROM learning_events WHERE activity_type='synthetic_demo'").fetchone()[0]==6
+        assert conn.execute('SELECT COUNT(*) FROM courses WHERE owner_user_id=?',(uid,)).fetchone()[0]==4
+        assert conn.execute('SELECT COUNT(*) FROM teaching_sessions WHERE owner_user_id=?',(uid,)).fetchone()[0]==2
+        assert conn.execute('SELECT COUNT(*) FROM learning_events').fetchone()[0]==0
+        assert conn.execute('SELECT COUNT(*) FROM synthetic_teaching_episodes').fetchone()[0]==66
+        preferences=json.loads(conn.execute('SELECT preferences_json FROM learner_profiles WHERE user_id=?',(uid,)).fetchone()[0])
+        assert preferences['frontend_demo_version']==2
         conn.execute("UPDATE learner_profiles SET display_name='Preserve my demo edit' WHERE user_id=?",(uid,))
     module.seed_demo(path)
     with sqlite3.connect(path) as conn:
         assert conn.execute('SELECT display_name FROM learner_profiles WHERE user_id=?',(uid,)).fetchone()[0]=='Preserve my demo edit'
-        assert conn.execute('SELECT COUNT(*) FROM courses WHERE owner_user_id=?',(uid,)).fetchone()[0]==5
+        assert conn.execute('SELECT COUNT(*) FROM courses WHERE owner_user_id=?',(uid,)).fetchone()[0]==4
+        assert conn.execute('SELECT COUNT(*) FROM learning_events').fetchone()[0]==0
 
     app=create_app(replace(settings,db_path=path,memory_mode='server'))
     with TestClient(app) as client:
         login=client.post('/v1/auth/login',json={'username':'Bharat','password':module.PASSWORD})
         assert login.status_code==200,login.text
         headers={'Authorization':'Bearer '+login.json()['access_token']}
-        course=next(c for c in client.get('/v1/courses',headers=headers).json() if c['name']=='AI Judgment')
-        start=client.post('/v1/learning/sessions',headers=headers,json={'subject_id':course['subject_id'],'course_id':course['course_id'],'concept_id':course['subject_id']+':disclosure','mode':'practice','goal':'Verify synthetic MCQ contract'})
-        assert start.status_code==200,start.text
-        state=start.json()
-        assert state['move']['answer_type']=='mcq'
-        result=client.post('/v1/learning/sessions/'+state['teaching_session_id']+'/turns',headers={**headers,'Idempotency-Key':'demo-grade-check'},json={'selected_option':1,'learner_intent':'answer'})
-        assert result.status_code==200,result.text
-        assert result.json()['evidence']['evaluation']['status']=='graded'
-        assert result.json()['evidence']['evaluation']['correct'] is True
+        courses=client.get('/v1/courses',headers=headers).json()
+        assert {c['course_id'] for c in courses}==set(preferences['demo_course_ids'])
+        for course_id in preferences['demo_course_ids']:
+            source_plan=client.get('/v1/study-courses/'+course_id,headers=headers)
+            assert source_plan.status_code==200,source_plan.text
+            assert source_plan.json()['ready_to_start'] is True
+        resumed=client.post('/v1/study-courses/'+preferences['demo_course_ids'][0]+'/start',headers=headers)
+        assert resumed.status_code==200,resumed.text
+        assert resumed.json()['teaching_session_id']==preferences['demo_resume_session_id']
+        assert resumed.json()['lesson']['current_step']=='chapter-2'
+        assert app.state.services.db.fetchone('SELECT COUNT(*) AS n FROM learning_events')['n']==0
 
 
 def test_course_owner_cannot_modify_shared_catalog_but_can_add_private_topics(settings):
