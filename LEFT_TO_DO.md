@@ -14,6 +14,12 @@ Handover for the security and integrity fix branch. It records the full plan, wh
 - **User test:** I ran a full browser test of the demo with Gemini (flash-lite models only) and recorded it in `FULL_USER_TEST_REPORT.md` (`4018610`). Nothing in the UI is faked, but the AI teaching loop is not ready. Section 10 below lists the follow-up fixes it found.
 - **Still open:** 04 (WIP patch), 05–09, 12, 13, 16 and 17.
 
+**Update on 2026-10-29 (codex sync):** codex commits `9b1d7b4`, `8b81e8c` and `6ee84b7` were cherry-picked (`-x`) onto this branch and re-authored as p04pranav, so the branch has no new merge commit. **Last synced codex SHA: `6ee84b7`.** Next time, list new work with `git log 6ee84b7..origin/codex/edu-harness-learning-logic`, because `HEAD..codex` now also lists the three originals.
+- **Gemini precedence:** this branch's dedicated `OVAEL_GEMINI_*` path and codex's `OVAEL_TUTOR_FALLBACK_MODELS` both exist. Any `GEMINI_API_KEY` in the environment, including the one codex's `start_gemini_evaluation.ps1` sets, makes the dedicated path win over `ADAPTIVE_TUTOR_URL`. That script therefore runs `gemini-3.5-flash-lite` with `gemini-3.1-flash-lite` as fallback, not the order it sets for the tutor path.
+- **Login video:** codex's CSS-only backdrop replaced the deferred video. The deferred-video smoke test and `scripts/test_login_video.py` were removed.
+- **F2:** codex's `semantic.py` prompt now asks for a zero-based integer MCQ answer key, which should reduce rejections. Normalising letter or option-text keys in `_validate_item` and logging the swallowed errors are still open.
+- **Not yet verified:** dependencies could not be installed in this session, so the pytest, ruff and frontend gates were **not run** on the synced result. Only `compileall` and static checks passed. Run `gate.sh frontend` before pushing.
+
 ---
 
 ## 1. Ground rules (do not break these)
